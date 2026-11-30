@@ -1,0 +1,21 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // เมนู: ใครก็อ่านได้ เฉพาะพนักงานที่ล็อกอินแก้ได้
+    match /config/{doc} {
+      allow read: if true;
+      allow write: if request.auth != null;
+    }
+    // ออเดอร์: ลูกค้าส่งได้เฉพาะออเดอร์ใหม่ พนักงานเปลี่ยนสถานะ/ปิดบิล
+    match /orders/{id} {
+      allow read: if true;
+      allow create: if request.resource.data.status == 'new'
+        && request.resource.data.table is int
+        && request.resource.data.table >= 1 && request.resource.data.table <= 60
+        && request.resource.data.items is list
+        && request.resource.data.items.size() > 0
+        && request.resource.data.items.size() <= 50;
+      allow update, delete: if request.auth != null;
+    }
+  }
+}
