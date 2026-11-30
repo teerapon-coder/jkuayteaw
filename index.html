@@ -217,10 +217,10 @@ function loginHTML(){
   return `<div class="band" style="max-width:420px">
     <h1>จ.ก๋วยเตี๋ยวหมู</h1><p class="sub">เข้าสู่ระบบสำหรับพนักงานร้าน ลูกค้าให้สแกน QR ที่โต๊ะ</p>
     <form id="login" style="display:grid;gap:10px;margin-top:16px">
-      <label class="hint" for="em">อีเมล</label><input class="nt" id="em" type="email" autocomplete="username" required>
+      <label class="hint" for="em">ชื่อผู้ใช้</label><input class="nt" id="em" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required>
       <label class="hint" for="pw">รหัสผ่าน</label><input class="nt" id="pw" type="password" autocomplete="current-password" required>
       <button class="btn" type="submit">เข้าสู่ระบบ</button>
-      <button class="btn ghost" type="button" data-forgot>ลืมรหัสผ่าน / ตั้งรหัสใหม่</button>
+      
       <span class="hint" id="loginmsg" aria-live="polite"></span>
     </form></div>`;
 }
@@ -478,12 +478,15 @@ app.addEventListener('submit', async e=>{
   if(e.target.id!=='login') return;
   e.preventDefault();
   const msg = document.getElementById('loginmsg'); msg.textContent='กำลังเข้าสู่ระบบ…';
-  try{ await auth.signInWithEmailAndPassword(document.getElementById('em').value.trim(), document.getElementById('pw').value); }
+  try{ await auth.signInWithEmailAndPassword(toEmail(document.getElementById('em').value), document.getElementById('pw').value); }
   catch(err){ msg.textContent = loginErr(err); }
 });
+/* ชื่อผู้ใช้ เช่น staff จะกลายเป็น staff@jkuayteaw.app ในระบบ Firebase (ถ้าพิมพ์อีเมลเต็มก็ใช้ได้) */
+const USER_DOMAIN = '@jkuayteaw.app';
+const toEmail = v => { v = String(v||'').trim().toLowerCase(); return v.includes('@') ? v : v + USER_DOMAIN; };
 function loginErr(err){
   const c = (err && err.code) || '';
-  if(c==='auth/invalid-credential'||c==='auth/wrong-password'||c==='auth/user-not-found'||c==='auth/invalid-email') return 'อีเมลหรือรหัสผ่านไม่ถูกต้อง ถ้าจำรหัสไม่ได้ กด "ลืมรหัสผ่าน" ด้านบน';
+  if(c==='auth/invalid-credential'||c==='auth/wrong-password'||c==='auth/user-not-found'||c==='auth/invalid-email') return 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง';
   if(c==='auth/too-many-requests') return 'ลองผิดหลายครั้งเกินไป รอสักครู่ หรือกด "ลืมรหัสผ่าน"';
   if(c==='auth/network-request-failed') return 'เชื่อมต่ออินเทอร์เน็ตไม่ได้ ลองใหม่อีกครั้ง';
   return 'เข้าสู่ระบบไม่สำเร็จ ('+c+')';
