@@ -220,7 +220,8 @@ function loginHTML(){
       <label class="hint" for="em">อีเมล</label><input class="nt" id="em" type="email" autocomplete="username" required>
       <label class="hint" for="pw">รหัสผ่าน</label><input class="nt" id="pw" type="password" autocomplete="current-password" required>
       <button class="btn" type="submit">เข้าสู่ระบบ</button>
-      <span class="hint" id="loginmsg"></span>
+      <button class="btn ghost" type="button" data-forgot>ลืมรหัสผ่าน / ตั้งรหัสใหม่</button>
+      <span class="hint" id="loginmsg" aria-live="polite"></span>
     </form></div>`;
 }
 function qrHTML(){
@@ -478,7 +479,21 @@ app.addEventListener('submit', async e=>{
   e.preventDefault();
   const msg = document.getElementById('loginmsg'); msg.textContent='กำลังเข้าสู่ระบบ…';
   try{ await auth.signInWithEmailAndPassword(document.getElementById('em').value.trim(), document.getElementById('pw').value); }
-  catch(err){ msg.textContent='อีเมลหรือรหัสผ่านไม่ถูกต้อง'; }
+  catch(err){ msg.textContent = loginErr(err); }
+});
+function loginErr(err){
+  const c = (err && err.code) || '';
+  if(c==='auth/invalid-credential'||c==='auth/wrong-password'||c==='auth/user-not-found'||c==='auth/invalid-email') return 'อีเมลหรือรหัสผ่านไม่ถูกต้อง ถ้าจำรหัสไม่ได้ กด "ลืมรหัสผ่าน" ด้านบน';
+  if(c==='auth/too-many-requests') return 'ลองผิดหลายครั้งเกินไป รอสักครู่ หรือกด "ลืมรหัสผ่าน"';
+  if(c==='auth/network-request-failed') return 'เชื่อมต่ออินเทอร์เน็ตไม่ได้ ลองใหม่อีกครั้ง';
+  return 'เข้าสู่ระบบไม่สำเร็จ ('+c+')';
+}
+document.addEventListener('click', async e=>{
+  if(!e.target.closest('[data-forgot]')) return;
+  const em = (document.getElementById('em')||{}).value?.trim(), msg = document.getElementById('loginmsg');
+  if(!em){ msg.textContent='ใส่อีเมลก่อน แล้วกด "ลืมรหัสผ่าน" อีกครั้ง'; return; }
+  try{ await auth.sendPasswordResetEmail(em); msg.textContent='ถ้าอีเมลนี้เป็นบัญชีพนักงาน ระบบจะส่งลิงก์ตั้งรหัสใหม่ไปที่ '+em+' (ดูในกล่องจดหมายและ Spam ด้วย)'; }
+  catch(err){ msg.textContent = err && err.code==='auth/invalid-email' ? 'อีเมลไม่ถูกต้อง' : 'ส่งลิงก์ไม่สำเร็จ ('+((err&&err.code)||'')+')'; }
 });
 document.addEventListener('click', e=>{ if(e.target.closest('[data-logout]')){ e.preventDefault(); auth.signOut(); location.hash=''; } });
 window.addEventListener('hashchange', resubscribe);
