@@ -209,9 +209,10 @@ function view(){
   if(!staff) return {kind:'login'};
   if(h==='admin') return {kind:'admin'};
   if(h==='qr') return {kind:'qr'};
+  if(h==='cost') return {kind:'cost'};
   return {kind:'shop'};
 }
-const nav = k => `<nav class="nav"><a href="#shop" class="${k==='shop'?'on':''}">หน้าร้าน</a><a href="#admin" class="${k==='admin'?'on':''}">หลังบ้าน: เมนู</a><a href="#qr" class="${k==='qr'?'on':''}">QR โต๊ะ</a><a href="#" data-logout>ออกจากระบบ</a></nav>`;
+const nav = k => `<nav class="nav"><a href="#shop" class="${k==='shop'?'on':''}">หน้าร้าน</a><a href="#admin" class="${k==='admin'?'on':''}">หลังบ้าน: เมนู</a><a href="#cost" class="${k==='cost'?'on':''}">ต้นทุน</a><a href="#qr" class="${k==='qr'?'on':''}">QR โต๊ะ</a><a href="#" data-logout>ออกจากระบบ</a></nav>`;
 
 function loginHTML(){
   return `<div class="band" style="max-width:420px">
@@ -384,11 +385,86 @@ function cleanDraft(d){
     groups:(m.groups||[]).filter(g=>g.choices.length)})), updatedAt:Date.now()};
 }
 
+
+/* ---------- ต้นทุนวัตถุดิบ (เห็นเฉพาะพนักงาน เก็บที่ private/costs) ---------- */
+const COST_DEFAULT = {cats:['เนื้อสัตว์','เส้น','ผัก','เครื่องปรุง','ของแห้งและอื่นๆ'].map(n=>({name:n,items:[]}))};
+let costs = null, costDraft = null, costDirty = false, costMsg = '', costUnsub = null, costDel = null;
+function subscribeCosts(){
+  if(costUnsub){ costUnsub(); costUnsub=null; }
+  if(!staff) { costs=null; return; }
+  costUnsub = fdb.doc('private/costs').onSnapshot(s=>{
+    costs = s.exists && Array.isArray(s.data().cats) ? s.data() : null;
+    if(!costDirty) costDraft = null;
+    if(view().kind==='cost') render();
+  }, ()=>{ costMsg='โหลดข้อมูลต้นทุนไม่ได้'; if(view().kind==='cost') render(); });
+}
+const costTotal = c => c.items.reduce((a,i)=>a+(+i.price||0),0);
+function costHTML(){
+  if(!costDraft){ costDraft = clone(costs || COST_DEFAULT); costDirty=false; }
+  const cats = costDraft.cats;
+  const all = cats.reduce((a,c)=>a+costTotal(c),0);
+  return `<div class="band">
+    <div class="top"><div><h1>ต้นทุนวัตถุดิบ</h1><p class="sub">บันทึกราคาวัตถุดิบแยกตามหมวด เห็นเฉพาะคนที่ล็อกอินหน้าร้าน</p>${nav('cost')}</div>
+      <div class="kpis"><div class="kpi"><b>${cats.reduce((a,c)=>a+c.items.length,0)}</b><span>รายการ</span></div><div class="kpi"><b id="costall">${baht(all)}</b><span>รวมราคาทั้งหมด</span></div></div></div>
+    ${!costs?`<div class="banner">ยังไม่มีข้อมูลต้นทุน เพิ่มรายการในแต่ละหมวดแล้วกดบันทึก</div>`:''}
+  </div>
+  <div class="band" style="padding-top:0">
+    ${cats.map((c,ci)=>`<div class="col" style="margin-bottom:14px">
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:space-between">
+        <input class="nt" style="max-width:280px;font:600 18px Mitr,sans-serif" data-cf="cat" data-ci="${ci}" value="${esc(c.name)}" aria-label="ชื่อหมวด">
+        <span style="font:600 18px Mitr,sans-serif;white-space:nowrap" data-cost-cattot="${ci}">${baht(costTotal(c))}</span>
+      </div>
+      ${c.items.length?`<div class="scroll" style="margin-top:8px"><table style="width:100%;border-collapse:collapse;font-size:15px">
+        <thead><tr style="text-align:left;color:var(--mute);font-size:13px"><th style="padding:4px">วัตถุดิบ</th><th style="padding:4px;width:72px">หน่วย</th><th style="padding:4px;width:96px">ราคา (บาท)</th><th style="width:56px"></th></tr></thead>
+        <tbody>${c.items.map((it,ii)=>`<tr>
+          <td style="padding:4px"><input class="nt" data-cf="name" data-ci="${ci}" data-ii="${ii}" value="${esc(it.name)}" placeholder="เช่น หมูสับ" aria-label="ชื่อวัตถุดิบ"></td>
+          <td style="padding:4px"><input class="nt" data-cf="unit" data-ci="${ci}" data-ii="${ii}" value="${esc(it.unit)}" placeholder="กก." aria-label="หน่วย"></td>
+          <td style="padding:4px"><input class="nt" type="number" min="0" step="any" inputmode="decimal" data-cf="price" data-ci="${ci}" data-ii="${ii}" value="${esc(it.price)}" aria-label="ราคา"></td>
+          <td style="padding:4px;text-align:right">${costDel===ci+'-'+ii?`<button class="del" data-cost-rm="${ci}-${ii}"><b>ยืนยันลบ</b></button>`:`<button class="del" data-cost-askrm="${ci}-${ii}">ลบ</button>`}</td>
+        </tr>`).join('')}</tbody></table></div>`:`<div class="empty">ยังไม่มีรายการในหมวดนี้</div>`}
+      <div class="row" style="margin-top:8px"><button class="btn ghost" data-cost-additem="${ci}">+ เพิ่มวัตถุดิบ</button>
+        ${!c.items.length?(costDel==='c'+ci?`<button class="del" data-cost-rmcat="${ci}"><b>ยืนยันลบหมวด</b></button>`:`<button class="del" data-cost-askrmcat="${ci}">ลบหมวดนี้</button>`):''}</div>
+    </div>`).join('')}
+    <button class="btn ghost" data-cost-addcat>+ เพิ่มหมวด</button>
+  </div>
+  <div class="band savebar">
+    <span class="hint" id="costmsg">${esc(costMsg || (costDirty?'มีการแก้ไขที่ยังไม่บันทึก':'ไม่มีการแก้ไข'))}</span>
+    <span class="row"><button class="btn ghost" data-cost-revert ${costDirty?'':'disabled'}>ยกเลิกการแก้</button><button class="btn" data-cost-save ${costDirty?'':'disabled'}>บันทึกต้นทุน</button></span>
+  </div>`;
+}
+function costMarkDirty(){ costDirty=true; costMsg=''; const m=document.getElementById('costmsg'); if(m) m.textContent='มีการแก้ไขที่ยังไม่บันทึก'; document.querySelectorAll('[data-cost-save],[data-cost-revert]').forEach(b=>b.disabled=false); }
+app.addEventListener('input', e=>{
+  const t=e.target, f=t.dataset.cf; if(!f || !costDraft) return;
+  const c = costDraft.cats[+t.dataset.ci]; if(!c) return;
+  if(f==='cat') c.name = t.value;
+  else { const it = c.items[+t.dataset.ii]; if(!it) return; it[f] = f==='price' ? t.value : t.value; }
+  costMarkDirty();
+  if(f==='price'){ const el=document.querySelector('[data-cost-cattot="'+t.dataset.ci+'"]'); if(el) el.textContent=baht(costTotal(c));
+    const a=document.getElementById('costall'); if(a) a.textContent=baht(costDraft.cats.reduce((x,k)=>x+costTotal(k),0)); }
+});
+app.addEventListener('click', async e=>{
+  const b = e.target.closest('button'); if(!b || !costDraft) return; const d=b.dataset;
+  if(d.costAdditem!==undefined){ costDraft.cats[+d.costAdditem].items.push({name:'',unit:'',price:''}); costMarkDirty(); render(); return; }
+  if(d.costAskrm){ costDel=d.costAskrm; render(); return; }
+  if(d.costRm){ const [ci,ii]=d.costRm.split('-').map(Number); costDraft.cats[ci].items.splice(ii,1); costDel=null; costMarkDirty(); render(); return; }
+  if(d.costAskrmcat!==undefined){ costDel='c'+d.costAskrmcat; render(); return; }
+  if(d.costRmcat!==undefined){ costDraft.cats.splice(+d.costRmcat,1); costDel=null; costMarkDirty(); render(); return; }
+  if('costAddcat' in d){ costDraft.cats.push({name:'หมวดใหม่',items:[]}); costMarkDirty(); render(); return; }
+  if('costRevert' in d){ costDraft=null; costDirty=false; costMsg=''; costDel=null; render(); return; }
+  if('costSave' in d){
+    const doc = {cats: costDraft.cats.map(c=>({name:(c.name||'').trim()||'ไม่มีชื่อหมวด', items:c.items.filter(i=>(i.name||'').trim()).map(i=>({name:i.name.trim(),unit:(i.unit||'').trim(),price:Math.max(0,+i.price||0)}))})), updatedAt:Date.now()};
+    b.disabled=true; b.textContent='กำลังบันทึก…';
+    try{ await fdb.doc('private/costs').set(doc); costDraft=clone(doc); costDirty=false; costMsg='บันทึกแล้ว '+hhmm(Date.now()); }
+    catch(err){ costMsg='บันทึกไม่สำเร็จ ('+((err&&err.code)||'')+')'; }
+    render();
+  }
+});
+
 /* ---------- render & events ---------- */
 function render(){
   if(mode==='loading'){app.innerHTML='<div class="band"><h1>กำลังโหลด…</h1></div>';return}
   const v = view();
-  app.innerHTML = v.kind==='table' ? tableHTML(v.table) : v.kind==='admin' ? adminHTML() : v.kind==='qr' ? qrHTML() : v.kind==='login' ? loginHTML() : shopHTML();
+  app.innerHTML = v.kind==='table' ? tableHTML(v.table) : v.kind==='admin' ? adminHTML() : v.kind==='qr' ? qrHTML() : v.kind==='cost' ? costHTML() : v.kind==='login' ? loginHTML() : shopHTML();
   if(!document.getElementById('catlist')){ const dl=document.createElement('datalist'); dl.id='catlist'; document.body.appendChild(dl); }
   document.getElementById('catlist').innerHTML = cats((draft||menu).items).map(c=>`<option value="${esc(c)}">`).join('');
   document.querySelectorAll('.qr').forEach(el=>{ try{ new QRCode(el,{text:el.dataset.url,width:160,height:160}); }catch(e){ el.textContent=el.dataset.url; } });
@@ -525,7 +601,7 @@ store.subscribeMenu(m=>{
 });
 auth.onAuthStateChanged(u=>{
   if(u && !isStaffEmail(u.email)){ auth.signOut(); staff=null; render(); const m=document.getElementById('loginmsg'); if(m) m.textContent='บัญชี '+u.email+' ยังไม่ได้รับอนุญาตให้เข้าหน้าร้าน'; return; }
-  staff = u; canEdit = !!u; subKey = undefined; resubscribe(); render();
+  staff = u; canEdit = !!u; subKey = undefined; resubscribe(); subscribeCosts(); render();
 });
 }
 </script>

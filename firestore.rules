@@ -13,6 +13,10 @@ service cloud.firestore {
       allow read: if true;
       allow write: if isStaff();
     }
+    // ต้นทุนวัตถุดิบ: เฉพาะพนักงานอ่านและแก้ได้ ลูกค้ามองไม่เห็น
+    match /private/{doc} {
+      allow read, write: if isStaff();
+    }
     // ออเดอร์: ลูกค้าส่งได้เฉพาะออเดอร์ใหม่ พนักงานเปลี่ยนสถานะ/ปิดบิล
     match /orders/{id} {
       allow read: if true;
