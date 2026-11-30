@@ -216,7 +216,9 @@ const nav = k => `<nav class="nav"><a href="#shop" class="${k==='shop'?'on':''}"
 function loginHTML(){
   return `<div class="band" style="max-width:420px">
     <h1>จ.ก๋วยเตี๋ยวหมู</h1><p class="sub">เข้าสู่ระบบสำหรับพนักงานร้าน ลูกค้าให้สแกน QR ที่โต๊ะ</p>
-    <form id="login" style="display:grid;gap:10px;margin-top:16px">
+    <button class="btn wide" type="button" data-google style="margin-top:16px;background:#fff;color:#1f1f1f;border-color:#dadce0">เข้าสู่ระบบด้วย Google</button>
+    <p class="hint" style="text-align:center;margin:10px 0 0">หรือใช้ชื่อผู้ใช้และรหัสผ่าน</p>
+    <form id="login" style="display:grid;gap:10px;margin-top:6px">
       <label class="hint" for="em">ชื่อผู้ใช้</label><input class="nt" id="em" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required>
       <label class="hint" for="pw">รหัสผ่าน</label><input class="nt" id="pw" type="password" autocomplete="current-password" required>
       <button class="btn" type="submit">เข้าสู่ระบบ</button>
@@ -484,6 +486,20 @@ app.addEventListener('submit', async e=>{
 /* ชื่อผู้ใช้ เช่น staff จะกลายเป็น staff@jkuayteaw.app ในระบบ Firebase (ถ้าพิมพ์อีเมลเต็มก็ใช้ได้) */
 const USER_DOMAIN = '@jkuayteaw.app';
 const toEmail = v => { v = String(v||'').trim().toLowerCase(); return v.includes('@') ? v : v + USER_DOMAIN; };
+const STAFF_EMAILS = ['teeraponkub1507@gmail.com'];
+const isStaffEmail = e => !!e && (STAFF_EMAILS.includes(e.toLowerCase()) || /@jkuayteaw\.app$/i.test(e));
+document.addEventListener('click', async e=>{
+  if(!e.target.closest('[data-google]')) return;
+  const msg = document.getElementById('loginmsg'); if(msg) msg.textContent='กำลังเปิดหน้าต่าง Google…';
+  const prov = new firebase.auth.GoogleAuthProvider(); prov.setCustomParameters({prompt:'select_account'});
+  try{ await auth.signInWithPopup(prov); }
+  catch(err){
+    const c = (err && err.code) || '';
+    if(c==='auth/popup-blocked' || c==='auth/operation-not-supported-in-this-environment'){ try{ await auth.signInWithRedirect(prov); }catch(e2){ if(msg) msg.textContent='เข้าสู่ระบบไม่สำเร็จ ('+(e2.code||'')+')'; } }
+    else if(c==='auth/popup-closed-by-user' || c==='auth/cancelled-popup-request'){ if(msg) msg.textContent=''; }
+    else if(msg) msg.textContent='เข้าสู่ระบบด้วย Google ไม่สำเร็จ ('+c+')';
+  }
+});
 function loginErr(err){
   const c = (err && err.code) || '';
   if(c==='auth/invalid-credential'||c==='auth/wrong-password'||c==='auth/user-not-found'||c==='auth/invalid-email') return 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง';
@@ -507,7 +523,10 @@ store.subscribeMenu(m=>{
   if(mode==='loading') mode='live';
   resubscribe(); render();
 });
-auth.onAuthStateChanged(u=>{ staff = u; canEdit = !!u; subKey = undefined; resubscribe(); render(); });
+auth.onAuthStateChanged(u=>{
+  if(u && !isStaffEmail(u.email)){ auth.signOut(); staff=null; render(); const m=document.getElementById('loginmsg'); if(m) m.textContent='บัญชี '+u.email+' ยังไม่ได้รับอนุญาตให้เข้าหน้าร้าน'; return; }
+  staff = u; canEdit = !!u; subKey = undefined; resubscribe(); render();
+});
 }
 </script>
 </body>

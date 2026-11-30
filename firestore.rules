@@ -1,10 +1,17 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // เมนู: ใครก็อ่านได้ เฉพาะพนักงานที่ล็อกอินแก้ได้
+    // พนักงานที่อนุญาต: บัญชี Google ของเจ้าของร้าน หรือชื่อผู้ใช้ที่สร้างใน Firebase (xxx@jkuayteaw.app)
+    function isStaff() {
+      return request.auth != null && request.auth.token.email != null && (
+        request.auth.token.email in ['teeraponkub1507@gmail.com']
+        || request.auth.token.email.matches('.*@jkuayteaw[.]app$')
+      );
+    }
+    // เมนู: ใครก็อ่านได้ เฉพาะพนักงานแก้ได้
     match /config/{doc} {
       allow read: if true;
-      allow write: if request.auth != null;
+      allow write: if isStaff();
     }
     // ออเดอร์: ลูกค้าส่งได้เฉพาะออเดอร์ใหม่ พนักงานเปลี่ยนสถานะ/ปิดบิล
     match /orders/{id} {
@@ -15,7 +22,7 @@ service cloud.firestore {
         && request.resource.data.items is list
         && request.resource.data.items.size() > 0
         && request.resource.data.items.size() <= 50;
-      allow update, delete: if request.auth != null;
+      allow update, delete: if isStaff();
     }
   }
 }
