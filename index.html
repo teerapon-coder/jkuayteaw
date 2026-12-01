@@ -186,7 +186,7 @@ const cats = items => [...new Set(items.map(i=>i.cat||'อื่นๆ'))];
 /* ---------- Firebase ---------- */
 const fb = firebase.initializeApp(window.FIREBASE_CONFIG);
 const fdb = firebase.firestore(), auth = firebase.auth();
-let staff = null;
+let staff = null, staffName = '', notAllowed = '';
 function fbStore(){
   const col = fdb.collection('orders'), mref = fdb.doc('config/menu');
   return {
@@ -210,22 +210,22 @@ function view(){
   if(h==='admin') return {kind:'admin'};
   if(h==='qr') return {kind:'qr'};
   if(h==='cost') return {kind:'cost'};
+  if(h==='staff') return {kind:'staff'};
   return {kind:'shop'};
 }
-const nav = k => `<nav class="nav"><a href="#shop" class="${k==='shop'?'on':''}">หน้าร้าน</a><a href="#admin" class="${k==='admin'?'on':''}">หลังบ้าน: เมนู</a><a href="#cost" class="${k==='cost'?'on':''}">ต้นทุน</a><a href="#qr" class="${k==='qr'?'on':''}">QR โต๊ะ</a><a href="#" data-logout>ออกจากระบบ</a></nav>`;
+const nav = k => `<nav class="nav"><a href="#shop" class="${k==='shop'?'on':''}">หน้าร้าน</a><a href="#admin" class="${k==='admin'?'on':''}">หลังบ้าน: เมนู</a><a href="#cost" class="${k==='cost'?'on':''}">ต้นทุน</a><a href="#qr" class="${k==='qr'?'on':''}">QR โต๊ะ</a>${isOwner(staff)?`<a href="#staff" class="${k==='staff'?'on':''}">พนักงาน</a>`:''}<a href="#" data-logout>ออกจากระบบ</a></nav>`;
 
 function loginHTML(){
   return `<div class="band" style="max-width:420px">
     <h1>จ.ก๋วยเตี๋ยวหมู</h1><p class="sub">เข้าสู่ระบบสำหรับพนักงานร้าน ลูกค้าให้สแกน QR ที่โต๊ะ</p>
-    <button class="btn wide" type="button" data-google style="margin-top:16px;background:#fff;color:#1f1f1f;border-color:#dadce0">เข้าสู่ระบบด้วย Google</button>
-    <p class="hint" style="text-align:center;margin:10px 0 0">หรือใช้ชื่อผู้ใช้และรหัสผ่าน</p>
-    <form id="login" style="display:grid;gap:10px;margin-top:6px">
-      <label class="hint" for="em">ชื่อผู้ใช้</label><input class="nt" id="em" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required>
-      <label class="hint" for="pw">รหัสผ่าน</label><input class="nt" id="pw" type="password" autocomplete="current-password" required>
+    <form id="login" style="display:grid;gap:10px;margin-top:16px">
+      <label class="hint" for="em">ชื่อพนักงาน</label><input class="nt" id="em" type="text" autocomplete="username" autocorrect="off" spellcheck="false" placeholder="เช่น ฝน" required>
+      <label class="hint" for="pw">รหัส 4 หลัก</label><input class="nt" id="pw" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="current-password" placeholder="••••" required style="letter-spacing:.4em;font-size:22px">
       <button class="btn" type="submit">เข้าสู่ระบบ</button>
-      
-      <span class="hint" id="loginmsg" aria-live="polite"></span>
-    </form></div>`;
+      <span class="hint" id="loginmsg" aria-live="polite">${notAllowed?'บัญชีนี้ยังไม่ได้รับอนุญาตให้เข้าหน้าร้าน':''}</span>
+    </form>
+    <p class="hint" style="margin:22px 0 6px">สำหรับเจ้าของร้าน</p>
+    <button class="btn ghost wide" type="button" data-google>เข้าสู่ระบบด้วย Google</button></div>`;
 }
 function qrHTML(){
   const base = location.href.split('#')[0];
@@ -460,11 +460,74 @@ app.addEventListener('click', async e=>{
   }
 });
 
+
+/* ---------- พนักงาน (เฉพาะเจ้าของร้านจัดการ) ---------- */
+let staffList = [], staffUnsub = null, staffMsg = '', staffDel = null, staffBusy = false;
+function subscribeStaff(){
+  if(staffUnsub){ staffUnsub(); staffUnsub=null; }
+  staffList = [];
+  if(!isOwner(staff)) return;
+  staffUnsub = fdb.collection('staff').onSnapshot(s=>{ staffList = s.docs.map(d=>({uid:d.id,...d.data()})).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0)); if(view().kind==='staff') render(); },
+    ()=>{ staffMsg='โหลดรายชื่อพนักงานไม่ได้'; if(view().kind==='staff') render(); });
+}
+function staffHTML(){
+  if(!isOwner(staff)) return `<div class="band"><h1>พนักงาน</h1>${nav('staff')}<div class="banner">เฉพาะเจ้าของร้าน (เข้าด้วย Google) ที่จัดการพนักงานได้</div></div>`;
+  return `<div class="band" style="max-width:760px">
+    <h1>พนักงาน</h1><p class="sub">เพิ่มชื่อกับรหัส 4 หลัก ให้พนักงานใช้ล็อกอินหน้าร้าน</p>${nav('staff')}
+    <form id="staffadd" class="col" style="display:grid;gap:10px;margin-top:16px;grid-template-columns:minmax(0,1fr) 140px auto;align-items:end">
+      <div><label class="hint" for="sname">ชื่อ</label><input class="nt" id="sname" placeholder="เช่น ฝน" required maxlength="30"></div>
+      <div><label class="hint" for="spin">รหัส 4 หลัก</label><input class="nt" id="spin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="3939" required style="letter-spacing:.3em"></div>
+      <button class="btn" type="submit" ${staffBusy?'disabled':''}>${staffBusy?'กำลังเพิ่ม…':'+ เพิ่ม'}</button>
+    </form>
+    <p class="hint" id="staffmsg" aria-live="polite">${esc(staffMsg)}</p>
+    <h2 style="margin-top:18px">รายชื่อ (${staffList.length})</h2>
+    ${staffList.length?`<div class="adm">${staffList.map(p=>`<div class="arow" style="grid-template-columns:minmax(0,1fr) auto;align-items:center">
+      <div><b style="font:600 18px Mitr,sans-serif">${esc(p.name)}</b><div class="hint">เพิ่มเมื่อ ${p.createdAt?new Date(p.createdAt).toLocaleDateString('th-TH'):''}</div></div>
+      <div class="acts">${staffDel===p.uid?`<button class="del" data-staff-rm="${esc(p.uid)}"><b>ยืนยันลบ ${esc(p.name)}</b></button><button class="del" data-staff-cancel>ยกเลิก</button>`:`<button class="del" data-staff-askrm="${esc(p.uid)}">ลบ</button>`}</div>
+    </div>`).join('')}</div>`:`<div class="empty">ยังไม่มีพนักงาน</div>`}
+    <p class="hint" style="margin-top:16px">อยากเปลี่ยนรหัส: ลบชื่อนั้นแล้วเพิ่มใหม่ด้วยรหัสใหม่ ชื่อซ้ำกันไม่ได้</p>
+  </div>`;
+}
+let _second = null;
+function secondAuth(){ if(!_second) _second = firebase.initializeApp(window.FIREBASE_CONFIG, 'staff-maker'); return _second.auth(); }
+app.addEventListener('submit', async e=>{
+  if(e.target.id!=='staffadd') return;
+  e.preventDefault();
+  const name = document.getElementById('sname').value.trim(), pin = document.getElementById('spin').value.trim();
+  if(!name){ staffMsg='ใส่ชื่อก่อน'; render(); return; }
+  if(!/^\d{4}$/.test(pin)){ staffMsg='รหัสต้องเป็นตัวเลข 4 หลัก'; render(); return; }
+  const key = nameKey(name);
+  if(staffList.some(p=>nameKey(p.name)===key)){ staffMsg='มีชื่อ "'+name+'" อยู่แล้ว ถ้าจะเปลี่ยนรหัสให้ลบก่อน'; render(); return; }
+  staffBusy = true; staffMsg=''; render();
+  try{
+    const email = 's' + Date.now().toString(36) + Math.random().toString(36).slice(2,8) + '@jkuayteaw.app';
+    const a = secondAuth();
+    const cred = await a.createUserWithEmailAndPassword(email, pinPw(pin));
+    const uid = cred.user.uid; await a.signOut();
+    await fdb.doc('staff/'+uid).set({name, createdAt:Date.now()});
+    await fdb.doc('staffnames/'+key).set({email, uid, name});
+    staffMsg = 'เพิ่ม "'+name+'" แล้ว ใช้ชื่อนี้กับรหัสที่ตั้งล็อกอินได้เลย';
+  }catch(err){ staffMsg = 'เพิ่มไม่สำเร็จ ('+((err&&err.code)||'')+')'; }
+  staffBusy = false; render();
+});
+app.addEventListener('click', async e=>{
+  const b = e.target.closest('button'); if(!b) return; const d=b.dataset;
+  if(d.staffAskrm){ staffDel=d.staffAskrm; render(); return; }
+  if('staffCancel' in d){ staffDel=null; render(); return; }
+  if(d.staffRm){
+    const p = staffList.find(x=>x.uid===d.staffRm); if(!p) return;
+    b.disabled=true;
+    try{ await fdb.doc('staffnames/'+nameKey(p.name)).delete(); await fdb.doc('staff/'+p.uid).delete(); staffMsg='ลบ "'+p.name+'" แล้ว ชื่อนี้ล็อกอินไม่ได้อีก'; }
+    catch(err){ staffMsg='ลบไม่สำเร็จ ('+((err&&err.code)||'')+')'; }
+    staffDel=null; render();
+  }
+});
+
 /* ---------- render & events ---------- */
 function render(){
   if(mode==='loading'){app.innerHTML='<div class="band"><h1>กำลังโหลด…</h1></div>';return}
   const v = view();
-  app.innerHTML = v.kind==='table' ? tableHTML(v.table) : v.kind==='admin' ? adminHTML() : v.kind==='qr' ? qrHTML() : v.kind==='cost' ? costHTML() : v.kind==='login' ? loginHTML() : shopHTML();
+  app.innerHTML = v.kind==='table' ? tableHTML(v.table) : v.kind==='admin' ? adminHTML() : v.kind==='qr' ? qrHTML() : v.kind==='cost' ? costHTML() : v.kind==='staff' ? staffHTML() : v.kind==='login' ? loginHTML() : shopHTML();
   if(!document.getElementById('catlist')){ const dl=document.createElement('datalist'); dl.id='catlist'; document.body.appendChild(dl); }
   document.getElementById('catlist').innerHTML = cats((draft||menu).items).map(c=>`<option value="${esc(c)}">`).join('');
   document.querySelectorAll('.qr').forEach(el=>{ try{ new QRCode(el,{text:el.dataset.url,width:160,height:160}); }catch(e){ el.textContent=el.dataset.url; } });
@@ -556,14 +619,20 @@ app.addEventListener('submit', async e=>{
   if(e.target.id!=='login') return;
   e.preventDefault();
   const msg = document.getElementById('loginmsg'); msg.textContent='กำลังเข้าสู่ระบบ…';
-  try{ await auth.signInWithEmailAndPassword(toEmail(document.getElementById('em').value), document.getElementById('pw').value); }
+  const nm = document.getElementById('em').value, pin = document.getElementById('pw').value.trim();
+  if(!/^\d{4}$/.test(pin)){ msg.textContent='รหัสต้องเป็นตัวเลข 4 หลัก'; return; }
+  try{
+    const m = await fdb.doc('staffnames/'+nameKey(nm)).get();
+    if(!m.exists){ msg.textContent='ไม่พบชื่อ "'+nm.trim()+'" ให้เจ้าของร้านเพิ่มชื่อในหน้า พนักงาน ก่อน'; return; }
+    await auth.signInWithEmailAndPassword(m.data().email, pinPw(pin));
+  }
   catch(err){ msg.textContent = loginErr(err); }
 });
-/* ชื่อผู้ใช้ เช่น staff จะกลายเป็น staff@jkuayteaw.app ในระบบ Firebase (ถ้าพิมพ์อีเมลเต็มก็ใช้ได้) */
-const USER_DOMAIN = '@jkuayteaw.app';
-const toEmail = v => { v = String(v||'').trim().toLowerCase(); return v.includes('@') ? v : v + USER_DOMAIN; };
-const STAFF_EMAILS = ['teeraponkub1507@gmail.com'];
-const isStaffEmail = e => !!e && (STAFF_EMAILS.includes(e.toLowerCase()) || /@jkuayteaw\.app$/i.test(e));
+/* พนักงาน: ชื่อ + รหัส 4 หลัก แปลงเป็นบัญชี Firebase ภายใน (อีเมลสุ่ม @jkuayteaw.app) ผ่านตาราง staffnames */
+const OWNER_EMAILS = ['teeraponkub1507@gmail.com'];
+const isOwner = u => !!u && !!u.email && OWNER_EMAILS.includes(u.email.toLowerCase());
+const nameKey = n => 'n' + Array.from(new TextEncoder().encode(String(n||'').trim().toLowerCase())).map(b=>b.toString(16).padStart(2,'0')).join('');
+const pinPw = pin => 'jkt-' + pin + '-pin';
 document.addEventListener('click', async e=>{
   if(!e.target.closest('[data-google]')) return;
   const msg = document.getElementById('loginmsg'); if(msg) msg.textContent='กำลังเปิดหน้าต่าง Google…';
@@ -578,7 +647,7 @@ document.addEventListener('click', async e=>{
 });
 function loginErr(err){
   const c = (err && err.code) || '';
-  if(c==='auth/invalid-credential'||c==='auth/wrong-password'||c==='auth/user-not-found'||c==='auth/invalid-email') return 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง';
+  if(c==='auth/invalid-credential'||c==='auth/wrong-password'||c==='auth/user-not-found'||c==='auth/invalid-email') return 'รหัสไม่ถูกต้อง';
   if(c==='auth/too-many-requests') return 'ลองผิดหลายครั้งเกินไป รอสักครู่ หรือกด "ลืมรหัสผ่าน"';
   if(c==='auth/network-request-failed') return 'เชื่อมต่ออินเทอร์เน็ตไม่ได้ ลองใหม่อีกครั้ง';
   return 'เข้าสู่ระบบไม่สำเร็จ ('+c+')';
@@ -600,8 +669,13 @@ store.subscribeMenu(m=>{
   resubscribe(); render();
 });
 auth.onAuthStateChanged(u=>{
-  if(u && !isStaffEmail(u.email)){ auth.signOut(); staff=null; render(); const m=document.getElementById('loginmsg'); if(m) m.textContent='บัญชี '+u.email+' ยังไม่ได้รับอนุญาตให้เข้าหน้าร้าน'; return; }
-  staff = u; canEdit = !!u; subKey = undefined; resubscribe(); subscribeCosts(); render();
+  if(u && !isOwner(u)){
+    fdb.doc('staff/'+u.uid).get().then(d=>{ if(d.exists){ staffName = d.data().name||''; } else throw 0; })
+      .catch(()=>{ auth.signOut(); notAllowed = u.email||''; });
+  }
+  if(u) notAllowed = '';
+  staffName = u && isOwner(u) ? 'เจ้าของร้าน' : staffName;
+  staff = u; canEdit = !!u; subKey = undefined; resubscribe(); subscribeCosts(); subscribeStaff(); render();
 });
 }
 </script>

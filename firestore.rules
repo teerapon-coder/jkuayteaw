@@ -1,12 +1,16 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // พนักงานที่อนุญาต: บัญชี Google ของเจ้าของร้าน หรือชื่อผู้ใช้ที่สร้างใน Firebase (xxx@jkuayteaw.app)
+    // เจ้าของร้าน: บัญชี Google ที่อนุญาต
+    function isOwner() {
+      return request.auth != null && request.auth.token.email != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email in ['teeraponkub1507@gmail.com'];
+    }
+    // พนักงาน: เจ้าของร้าน หรือคนที่เจ้าของเพิ่มไว้ในหน้า "พนักงาน" (มีเอกสาร staff/{uid})
     function isStaff() {
-      return request.auth != null && request.auth.token.email != null && (
-        request.auth.token.email in ['teeraponkub1507@gmail.com']
-        || request.auth.token.email.matches('.*@jkuayteaw[.]app$')
-      );
+      return isOwner() || (request.auth != null
+        && exists(/databases/$(database)/documents/staff/$(request.auth.uid)));
     }
     // เมนู: ใครก็อ่านได้ เฉพาะพนักงานแก้ได้
     match /config/{doc} {
@@ -16,6 +20,16 @@ service cloud.firestore {
     // ต้นทุนวัตถุดิบ: เฉพาะพนักงานอ่านและแก้ได้ ลูกค้ามองไม่เห็น
     match /private/{doc} {
       allow read, write: if isStaff();
+    }
+    // รายชื่อพนักงาน: เฉพาะเจ้าของร้านเพิ่ม/ลบได้
+    match /staff/{uid} {
+      allow read: if isStaff();
+      allow write: if isOwner();
+    }
+    // ตารางชื่อ → บัญชีภายใน ใช้ตอนล็อกอินด้วยชื่อ (ไม่มีรหัสอยู่ในนี้)
+    match /staffnames/{key} {
+      allow read: if true;
+      allow write: if isOwner();
     }
     // ออเดอร์: ลูกค้าส่งได้เฉพาะออเดอร์ใหม่ พนักงานเปลี่ยนสถานะ/ปิดบิล
     match /orders/{id} {
