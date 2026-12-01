@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>จ.ก๋วยเตี๋ยวหมู สั่งอาหาร</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Mitr:wght@500;600&family=IBM+Plex+Sans+Thai:wght@400;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Mitr:wght@500;600&family=IBM+Plex+Sans+Thai:wght@400;600&family=Noto+Sans+Myanmar:wght@400;600&display=swap" rel="stylesheet">
 <style>
 /* VOICE work, everyday shop tool used at the counter
    IDEA the paper order slips clipped above a noodle stall's pass, plus the table plan by the cash box
@@ -104,6 +104,13 @@ input.nt{font:16px inherit;border:1.5px solid var(--line);border-radius:8px;padd
 .adm-top{display:flex;gap:16px;flex-wrap:wrap;align-items:end;margin:12px 0}
 .adm-top input{width:90px}
 .hint{font-size:13px;color:var(--mute)}
+.lang{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.lang button{font:600 15px "IBM Plex Sans Thai","Noto Sans Myanmar",sans-serif;border:1.5px solid var(--line);background:transparent;color:var(--ink);border-radius:99px;padding:4px 14px;min-height:40px;cursor:pointer}
+.lang button.on{border-color:var(--red);background:var(--redbg)}
+html[lang=my] body{font-family:"Noto Sans Myanmar","IBM Plex Sans Thai",system-ui,sans-serif;line-height:1.8}
+html[lang=my] h1,html[lang=my] h2,html[lang=my] .item .nm,html[lang=my] .btn,html[lang=my] .chip,html[lang=my] input.nt{font-family:"Noto Sans Myanmar",Mitr,"IBM Plex Sans Thai",sans-serif}
+.arow input[lang=my]{font-family:"Noto Sans Myanmar","IBM Plex Sans Thai",sans-serif}
+.thn{display:block;font:400 13px "IBM Plex Sans Thai",sans-serif;color:var(--mute)}
 </style>
 <style>@media print{.nav,.sub{display:none}.tb{break-inside:avoid}}</style>
 </head>
@@ -161,6 +168,64 @@ const groupText = gs => (gs||[]).map(g=>g.name+': '+g.choices.map(c=>c.label+(c.
 const STATUS = {new:'ใหม่', cooking:'กำลังทำ', served:'เสิร์ฟแล้ว', paid:'จ่ายแล้ว'};
 const NEXT = {new:'cooking', cooking:'served'};
 const NEXTLBL = {new:'เริ่มทำ', cooking:'เสิร์ฟแล้ว'};
+
+
+/* ---------- ภาษาหน้าลูกค้า: ไทย / จีน / พม่า (ออเดอร์ยังบันทึกเป็นภาษาไทยเสมอ ครัวอ่านไทย) ---------- */
+const LANGS = [['th','ไทย'],['zh','中文'],['my','မြန်မာ']];
+let LANG = (()=>{ try{ const v = localStorage.getItem('jkt-lang'); if(v && LANGS.some(l=>l[0]===v)) return v; }catch(e){}
+  const n = ((navigator.languages&&navigator.languages[0])||navigator.language||'').toLowerCase();
+  return n.startsWith('zh') ? 'zh' : n.startsWith('my') ? 'my' : 'th'; })();
+function setLang(l){ LANG = l; try{ localStorage.setItem('jkt-lang', l); }catch(e){} }
+const UI = {
+  table:   {th:t=>'โต๊ะ '+t, zh:t=>'第 '+t+' 桌', my:t=>'စားပွဲ '+t},
+  sub:     {th:'จ.ก๋วยเตี๋ยวหมู · เลือกเมนูแล้วกดส่งออเดอร์ จ่ายเงินที่ร้านตอนเช็คบิล', zh:'จ.ก๋วยเตี๋ยวหมู · 选好菜品后点击“提交订单”,结账时在店内付款', my:'จ.ก๋วยเตี๋ยวหมู · အစားအစာရွေးပြီး “အော်ဒါပို့မည်” ကိုနှိပ်ပါ။ ငွေကို ဆိုင်တွင် ရှင်းပါ။'},
+  ordered: {th:'ที่สั่งไปแล้ว', zh:'已点菜品', my:'မှာပြီးသား'},
+  total:   {th:'ยอดรวมโต๊ะตอนนี้', zh:'本桌目前合计', my:'စားပွဲ စုစုပေါင်း'},
+  incart:  {th:n=>n+' รายการในตะกร้า', zh:n=>'购物车 '+n+' 件', my:n=>'ခြင်းထဲတွင် '+n+' ခု'},
+  send:    {th:'ส่งออเดอร์', zh:'提交订单', my:'အော်ဒါပို့မည်'},
+  sending: {th:'กำลังส่ง…', zh:'提交中…', my:'ပို့နေသည်…'},
+  sendfail:{th:'ส่งไม่สำเร็จ ลองอีกครั้ง', zh:'提交失败,请重试', my:'မပို့နိုင်ပါ၊ ထပ်ကြိုးစားပါ'},
+  sent:    {th:'ส่งออเดอร์แล้ว ร้านได้รับแล้ว', zh:'订单已提交,店家已收到', my:'အော်ဒါပို့ပြီးပါပြီ၊ ဆိုင်က လက်ခံရရှိပါပြီ'},
+  soldout: {th:'หมด', zh:'售完', my:'ကုန်ပြီ'},
+  note:    {th:'หมายเหตุ เช่น ไม่ใส่ผัก', zh:'备注,例如:不要蔬菜', my:'မှတ်ချက် ဥပမာ - ဟင်းရွက်မထည့်ပါနဲ့'},
+  add:     {th:'+ ใส่ตะกร้า', zh:'+ 加入购物车', my:'+ ခြင်းထဲထည့်မည်'},
+  remove:  {th:'ลบ', zh:'删除', my:'ဖျက်မည်'},
+  stale:   {th:'ยังเชื่อมต่อข้อมูลไม่ได้ ข้อมูลอาจไม่เป็นปัจจุบัน', zh:'暂时无法连接,信息可能不是最新的', my:'ချိတ်ဆက်၍ မရသေးပါ၊ အချက်အလက် နောက်ဆုံးမဟုတ်နိုင်ပါ'},
+  st_new:     {th:'ใหม่', zh:'已下单', my:'အော်ဒါရပြီ'},
+  st_cooking: {th:'กำลังทำ', zh:'制作中', my:'ချက်နေသည်'},
+  st_served:  {th:'เสิร์ฟแล้ว', zh:'已上菜', my:'ချပေးပြီး'},
+  st_paid:    {th:'จ่ายแล้ว', zh:'已付款', my:'ငွေရှင်းပြီး'}
+};
+const T = (k,...a) => { const e = UI[k]; const v = e[LANG] ?? e.th; return typeof v==='function' ? v(...a) : v; };
+/* คำแปลชื่อเมนู/ตัวเลือก [จีน, พม่า] ถ้าไม่มีในนี้จะแสดงภาษาไทย เจ้าของแก้/เติมชื่อเมนูเองได้ในหลังบ้าน */
+const TR = {
+  'ก๋วยเตี๋ยว':['粿条','ခေါက်ဆွဲ'], 'ข้าว':['米饭','ထမင်း'], 'เมนูเสริม':['加点','အပိုမှာရန်'], 'อื่นๆ':['其他','အခြား'],
+  'ก๋วยเตี๋ยวน้ำใส':['清汤粿条','ဟင်းရည်ကြည် ခေါက်ဆွဲ'], 'ก๋วยเตี๋ยวน้ำใส+เล้ง':['清汤粿条 + 猪骨','ဟင်းရည်ကြည် ခေါက်ဆွဲ + ဝက်ကျောရိုး'],
+  'ก๋วยเตี๋ยวแห้ง':['干捞粿条','ခေါက်ဆွဲခြောက်'], 'เย็นตาโฟ':['红汤粿条(酿豆腐汤)','ယန်တာဖို (ပန်းရောင်ဟင်းရည် ခေါက်ဆွဲ)'],
+  'ต้มยำโบราณ':['古法冬阴功粿条','ရိုးရာ တုံယမ်း ခေါက်ဆွဲ'],
+  'ข้าวผัด':['炒饭','ထမင်းကြော်'], 'ข้าวผัดไข่':['鸡蛋炒饭','ကြက်ဥ ထမင်းကြော်'], 'ข้าวผัดหมู':['猪肉炒饭','ဝက်သား ထမင်းကြော်'], 'ข้าวผัดทะเล':['海鲜炒饭','ပင်လယ်စာ ထမင်းကြော်'],
+  'กะเพรา':['打抛饭(圣罗勒炒)','ပင်စိမ်းကြော် ထမင်း'], 'ราดหน้า':['泰式勾芡河粉','ရတ်နာ (ဟင်းရည်ပျစ် ခေါက်ဆွဲပြား)'],
+  'ผัดพริกแกง':['红咖喱酱炒饭','ငရုတ်ဟင်းအနှစ်ကြော် ထမင်း'], 'ผัดกะหล่ำปลี':['炒包菜','ဂေါ်ဖီထုပ်ကြော်'], 'ข้าวเปล่า':['白饭','ထမင်းဖြူ'],
+  'ไข่เจียว':['泰式煎蛋','ကြက်ဥမွှေကြော်'], 'ไข่ดาว':['荷包蛋','ကြက်ဥကြော်'],
+  'เส้น':['面条','ခေါက်ဆွဲ အမျိုးအစား'], 'ขนาด':['份量','ပမာဏ'], 'ใส่':['配料','ထည့်ရန်'], 'เนื้อสัตว์':['肉类','အသား'],
+  'เส้นเล็ก':['细河粉','ခေါက်ဆွဲ အသေး'], 'เส้นใหญ่':['宽河粉','ခေါက်ဆွဲ အပြားကြီး'], 'เส้นอี๋':['银针粉','ခေါက်ဆွဲတို'],
+  'หมี่เหลือง':['鸡蛋面','ကြက်ဥခေါက်ဆွဲ'], 'หมี่เหลืองแบน':['扁鸡蛋面','ကြက်ဥခေါက်ဆွဲ အပြား'], 'เกี๊ยว':['馄饨','ဖက်ထုပ်'], 'หมี่ขาว':['米粉','ဆန်ချည်'],
+  'ธรรมดา':['普通','ပုံမှန်'], 'พิเศษ':['加大','စပယ်ရှယ်'],
+  'หมู':['猪肉','ဝက်သား'], 'ไก่':['鸡肉','ကြက်သား'], 'ทะเล':['海鲜','ပင်လယ်စာ'], 'ไข่':['鸡蛋','ကြက်ဥ'],
+  'หมูสับ':['猪肉末','ဝက်သားစင်း'], 'หมูชิ้น':['猪肉片','ဝက်သားလွှာ'], 'ปลากระป๋อง':['罐头鱼','ငါးသေတ္တာ']
+};
+const trAuto = (s,l) => { const r = TR[String(s||'').trim()]; return r ? r[l==='zh'?0:1] : ''; };
+const tr = s => LANG==='th' ? s : (trAuto(s,LANG) || s);
+/* ชื่อเมนู: ใช้ชื่อที่เจ้าของใส่ในหลังบ้านก่อน แล้วค่อยใช้คำแปลอัตโนมัติ */
+function mname(name){
+  if(LANG==='th') return name;
+  const m = (menu.items||[]).find(x=>x.name===name);
+  const own = m && (LANG==='zh' ? m.nameZh : m.nameMy);
+  return (own && own.trim()) || trAuto(name,LANG) || name;
+}
+const topt = opt => LANG==='th' ? opt : String(opt||'').split(' · ').map(tr).join(' · ');
+const langBar = () => `<div class="lang" role="group" aria-label="Language">${LANGS.map(([k,n])=>`<button lang="${k}" class="${LANG===k?'on':''}" data-lang="${k}">${n}</button>`).join('')}</div>`;
+let sentMsg = false;
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const baht = n => '฿' + Number(n||0).toLocaleString('th-TH');
@@ -309,22 +374,24 @@ function billHTML(os){
 
 /* ---------- customer ---------- */
 function tableHTML(t){
+  document.documentElement.lang = LANG==='zh' ? 'zh-Hans' : LANG;
   const mine = orders.filter(o=>o.table===t && o.status!=='paid').sort((a,b)=>a.createdAt-b.createdAt);
   const cartSum = cart.reduce((a,l)=>a+lineTotal(l),0);
   const items = menu.items||[];
   return `
   <div class="band">
-    <h1>โต๊ะ ${t}</h1><p class="sub">จ.ก๋วยเตี๋ยวหมู · เลือกเมนูแล้วกดส่งออเดอร์ จ่ายเงินที่ร้านตอนเช็คบิล</p>
-    ${banners()}
+    ${langBar()}
+    <h1>${esc(T('table',t))}</h1><p class="sub">${esc(T('sub'))}</p>
+    ${mode==='stale'?`<div class="banner">${esc(T('stale'))}</div>`:banners()}
+    ${sentMsg?`<div class="banner">✓ ${esc(T('sent'))}</div>`:''}
   </div>
-  <div class="band" style="padding-top:0">${cats(items).map(c=>`<h2 class="cat">${esc(c)}</h2><div class="menu">${items.filter(i=>(i.cat||'อื่นๆ')===c).map(itemHTML).join('')}</div>`).join('')}</div>
-  ${mine.length?`<div class="band"><h2>ที่สั่งไปแล้ว</h2><ul class="mine" style="list-style:none;padding:0;margin:0">${mine.map(o=>`<li style="padding:6px 0;border-bottom:1px solid var(--line)"><span>${(o.items||[]).map(l=>esc(l.qty+'× '+l.name)).join(', ')}</span><span class="st st-${esc(o.status)}">${STATUS[o.status]||''}</span></li>`).join('')}</ul>
-    <p class="sub">ยอดรวมโต๊ะตอนนี้ ${baht(mine.reduce((a,o)=>a+orderTotal(o),0))}</p></div>`:''}
+  <div class="band" style="padding-top:0">${cats(items).map(c=>`<h2 class="cat">${esc(tr(c))}</h2><div class="menu">${items.filter(i=>(i.cat||'อื่นๆ')===c).map(itemHTML).join('')}</div>`).join('')}</div>
+  ${mine.length?`<div class="band"><h2>${esc(T('ordered'))}</h2><ul class="mine" style="list-style:none;padding:0;margin:0">${mine.map(o=>`<li style="padding:6px 0;border-bottom:1px solid var(--line)"><span>${(o.items||[]).map(l=>esc(l.qty+'× '+mname(l.name))).join(', ')}</span><span class="st st-${esc(o.status)}">${UI['st_'+o.status]?esc(T('st_'+o.status)):''}</span></li>`).join('')}</ul>
+    <p class="sub">${esc(T('total'))} ${baht(mine.reduce((a,o)=>a+orderTotal(o),0))}</p></div>`:''}
   <div class="band cart">
-    ${cart.length?`<ul>${cart.map((l,i)=>`<li><span>${esc(l.qty)}× ${esc(l.name)} <span style="color:var(--mute)">${esc(l.opt)}</span>${l.note?` <span class="note">${esc(l.note)}</span>`:''}</span><span style="white-space:nowrap">${baht(lineTotal(l))}<button data-rm="${i}" aria-label="ลบ">×</button></span></li>`).join('')}</ul>`:''}
-    <div class="sum"><span><b style="font:600 22px Mitr,sans-serif">${baht(cartSum)}</b> <span class="sub">${cart.reduce((a,l)=>a+l.qty,0)} รายการในตะกร้า</span></span>
-      <button class="btn" data-send ${cart.length?'':'disabled'}>ส่งออเดอร์</button></div>
-    
+    ${cart.length?`<ul>${cart.map((l,i)=>`<li><span>${esc(l.qty)}× ${esc(mname(l.name))} <span style="color:var(--mute)">${esc(topt(l.opt))}</span>${l.note?` <span class="note">${esc(l.note)}</span>`:''}</span><span style="white-space:nowrap">${baht(lineTotal(l))}<button data-rm="${i}" aria-label="${esc(T('remove'))}">×</button></span></li>`).join('')}</ul>`:''}
+    <div class="sum"><span><b style="font:600 22px Mitr,sans-serif">${baht(cartSum)}</b> <span class="sub">${esc(T('incart',cart.reduce((a,l)=>a+l.qty,0)))}</span></span>
+      <button class="btn" data-send ${cart.length?'':'disabled'}>${esc(T('send'))}</button></div>
   </div>`;
 }
 function pickOf(m){
@@ -334,12 +401,12 @@ function pickOf(m){
 }
 function priceOf(m,p){ return (+m.price||0) + (m.groups||[]).reduce((a,g,gi)=>a+((g.choices[p.sel[gi]]||{}).add||0),0); }
 function itemHTML(m){
-  const p = pickOf(m), off = m.on===false;
+  const p = pickOf(m), off = m.on===false, nm = mname(m.name);
   return `<div class="item ${off?'off':''}">
-    <div class="nm">${esc(m.name)}<span>${off?'หมด':baht(priceOf(m,p))}</span></div>
-    ${off?'':(m.groups||[]).map((g,gi)=>`<div class="chips" aria-label="${esc(g.name)}">${g.choices.map((c,ci)=>`<button class="chip ${p.sel[gi]===ci?'on':''}" data-pick="${esc(m.id)}" data-g="${gi}" data-c="${ci}">${esc(c.label)}${c.add?' +'+esc(c.add):''}</button>`).join('')}</div>`).join('')}
-    ${off?'':`<input class="nt" id="note-${esc(m.id)}" placeholder="หมายเหตุ เช่น ไม่ใส่ผัก" value="${esc(p.note)}">
-    <button class="btn ghost" data-add="${esc(m.id)}">+ ใส่ตะกร้า</button>`}
+    <div class="nm"><span>${esc(nm)}${nm!==m.name?`<span class="thn" lang="th">${esc(m.name)}</span>`:''}</span><span>${off?esc(T('soldout')):baht(priceOf(m,p))}</span></div>
+    ${off?'':(m.groups||[]).map((g,gi)=>`<div class="chips" aria-label="${esc(tr(g.name))}">${g.choices.map((c,ci)=>`<button class="chip ${p.sel[gi]===ci?'on':''}" data-pick="${esc(m.id)}" data-g="${gi}" data-c="${ci}">${esc(tr(c.label))}${c.add?' +'+esc(c.add):''}</button>`).join('')}</div>`).join('')}
+    ${off?'':`<input class="nt" id="note-${esc(m.id)}" placeholder="${esc(T('note'))}" value="${esc(p.note)}">
+    <button class="btn ghost" data-add="${esc(m.id)}">${esc(T('add'))}</button>`}
   </div>`;
 }
 
@@ -356,7 +423,7 @@ function adminHTML(){
     ${!menuSaved?`<div class="banner">ตอนนี้ยังเป็นเมนูตัวอย่าง ราคาทั้งหมดเป็นค่าเดา ตรวจแล้วกดบันทึกครั้งแรก</div>`:''}
     ${!canEdit?`<div class="banner">บัญชีนี้ดูได้อย่างเดียว เจ้าของร้านหรือผู้แก้ไขเท่านั้นที่บันทึกเมนูได้</div>`:''}
     <div class="adm-top"><div><label class="hint" for="tables">จำนวนโต๊ะ</label><input id="tables" type="number" min="1" max="60" inputmode="numeric" value="${esc(draft.tables)}"></div>
-      <p class="hint" style="margin:0;max-width:60ch">ตัวเลือก: หนึ่งบรรทัดต่อหนึ่งกลุ่ม เขียนแบบ <b>ชื่อกลุ่ม: ตัวเลือก1, ตัวเลือก2+10</b> โดย +10 คือบวกเพิ่ม 10 บาท ลูกค้าต้องเลือก 1 อย่างในแต่ละกลุ่ม</p></div>
+      <p class="hint" style="margin:0;max-width:60ch">ตัวเลือก: หนึ่งบรรทัดต่อหนึ่งกลุ่ม เขียนแบบ <b>ชื่อกลุ่ม: ตัวเลือก1, ตัวเลือก2+10</b> โดย +10 คือบวกเพิ่ม 10 บาท ลูกค้าต้องเลือก 1 อย่างในแต่ละกลุ่ม<br>ชื่อภาษาจีน/พม่า: เว้นว่างไว้ระบบจะใช้คำแปลอัตโนมัติ (ตัวจางในช่อง) ใส่เองเมื่ออยากแก้คำแปล</p></div>
   </div>
   <div class="band" style="padding-top:0">
     ${cats(items).map(c=>`<h2 class="cat">${esc(c)}</h2><div class="adm">${items.map((m,i)=>[m,i]).filter(([m])=>(m.cat||'อื่นๆ')===c).map(([m,i])=>arowHTML(m,i)).join('')}</div>`).join('')}
@@ -372,6 +439,8 @@ function arowHTML(m,i){
     <div><label for="n${i}">ชื่อเมนู</label><input id="n${i}" data-f="name" data-i="${i}" value="${esc(m.name)}"></div>
     <div><label for="p${i}">ราคา (บาท)</label><input id="p${i}" data-f="price" data-i="${i}" type="number" min="0" inputmode="numeric" value="${esc(m.price)}"></div>
     <div><label for="c${i}">หมวด</label><input id="c${i}" data-f="cat" data-i="${i}" value="${esc(m.cat)}" list="catlist"></div>
+    <div><label for="z${i}">ชื่อภาษาจีน</label><input id="z${i}" data-f="nameZh" data-i="${i}" lang="zh" value="${esc(m.nameZh||'')}" placeholder="${esc(trAuto(m.name,'zh')||'ยังไม่มีคำแปล จะแสดงภาษาไทย')}"></div>
+    <div><label for="y${i}">ชื่อภาษาพม่า</label><input id="y${i}" data-f="nameMy" data-i="${i}" lang="my" value="${esc(m.nameMy||'')}" placeholder="${esc(trAuto(m.name,'my')||'ยังไม่มีคำแปล จะแสดงภาษาไทย')}"></div>
     <div><label for="g${i}">ตัวเลือก</label><textarea id="g${i}" data-f="groups" data-i="${i}" placeholder="ไม่มีตัวเลือก">${esc(groupText(m.groups))}</textarea></div>
     <div class="acts"><button class="tog ${m.on===false?'offb':''}" data-tog="${i}">${m.on===false?'หมด':'มีขาย'}</button>
       ${delAsk===i?`<button class="del" data-del="${i}"><b>ยืนยันลบ</b></button>`:`<button class="del" data-askdel="${i}">ลบ</button>`}</div>
@@ -382,6 +451,7 @@ function markDirty(){ dirty = true; saveMsg = ''; const s = document.getElementB
 function cleanDraft(d){
   return {tables:Math.max(1,Math.min(60,Math.round(+d.tables)||8)), items:d.items.filter(m=>(m.name||'').trim()).map(m=>({
     id:m.id, cat:(m.cat||'อื่นๆ').trim(), name:m.name.trim(), price:Math.max(0,Math.round(+m.price)||0), on:m.on!==false,
+    ...((m.nameZh||'').trim()?{nameZh:m.nameZh.trim()}:{}), ...((m.nameMy||'').trim()?{nameMy:m.nameMy.trim()}:{}),
     groups:(m.groups||[]).filter(g=>g.choices.length)})), updatedAt:Date.now()};
 }
 
@@ -527,6 +597,7 @@ app.addEventListener('click', async e=>{
 function render(){
   if(mode==='loading'){app.innerHTML='<div class="band"><h1>กำลังโหลด…</h1></div>';return}
   const v = view();
+  if(v.kind!=='table') document.documentElement.lang = 'th';
   app.innerHTML = v.kind==='table' ? tableHTML(v.table) : v.kind==='admin' ? adminHTML() : v.kind==='qr' ? qrHTML() : v.kind==='cost' ? costHTML() : v.kind==='staff' ? staffHTML() : v.kind==='login' ? loginHTML() : shopHTML();
   if(!document.getElementById('catlist')){ const dl=document.createElement('datalist'); dl.id='catlist'; document.body.appendChild(dl); }
   document.getElementById('catlist').innerHTML = cats((draft||menu).items).map(c=>`<option value="${esc(c)}">`).join('');
@@ -567,7 +638,8 @@ app.addEventListener('click', async e=>{
     try{ await store.update(o.id,{status:NEXT[o.status]}); }catch(err){ b.disabled=false; b.textContent='ลองอีกครั้ง'; }
     return;
   }
-  if(d.pick){ pick[d.pick].sel[+d.g] = +d.c; render(); return; }
+  if(d.lang){ setLang(d.lang); render(); return; }
+  if(d.pick){ sentMsg=false; pick[d.pick].sel[+d.g] = +d.c; render(); return; }
   if(d.add){
     const m = menu.items.find(x=>x.id===d.add); if(!m) return;
     const p = pickOf(m);
@@ -575,14 +647,14 @@ app.addEventListener('click', async e=>{
     const price = priceOf(m,p), note = (p.note||'').trim().slice(0,80);
     const same = cart.find(l=>l.name===m.name && l.opt===opt && l.note===note && l.price===price);
     if(same) same.qty++; else cart.push({name:m.name,opt,price,qty:1,note});
-    p.note=''; render(); return;
+    p.note=''; sentMsg=false; render(); return;
   }
   if(d.rm){cart.splice(+d.rm,1);render();return}
   if('send' in d){
     const t = view().table; if(!cart.length) return;
-    b.disabled = true; b.textContent = 'กำลังส่ง…';
-    try{ await store.add({table:t,status:'new',createdAt:Date.now(),items:cart.map(l=>({...l}))}); cart=[]; render(); }
-    catch(err){ b.disabled=false; b.textContent = err && err.code==='invalid_argument' ? 'บัญชีนี้ส่งออเดอร์ไม่ได้' : 'ส่งไม่สำเร็จ ลองอีกครั้ง'; }
+    b.disabled = true; b.textContent = T('sending');
+    try{ await store.add({table:t,status:'new',createdAt:Date.now(),items:cart.map(l=>({...l}))}); cart=[]; sentMsg=true; render(); }
+    catch(err){ b.disabled=false; b.textContent = T('sendfail'); }
     return;
   }
   /* admin */
