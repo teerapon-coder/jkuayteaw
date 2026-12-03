@@ -1,0 +1,17 @@
+{
+  "name": "ที่ดินรอบตัว — วัดไร่ ดูแปลงข้างเคียง",
+  "short_name": "ที่ดินรอบตัว",
+  "description": "วัดพื้นที่ไร่-งาน-ตารางวา จากจุดที่ยืน และจดชื่อเจ้าของแปลงข้างเคียงไว้บนภาพดาวเทียม",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#14281d",
+  "theme_color": "#14281d",
+  "lang": "th",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "icon-180.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

@@ -1,0 +1,773 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>ที่ดินรอบตัว - วัดไร่ ดูแปลงข้างเคียง</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#14281d">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="ที่ดินรอบตัว">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+  :root{
+    --bg:#14281d; --panel:#1b3326; --panel2:#24422f; --line:#375a44;
+    --ink:#f2f7f3; --dim:#a9c4b4; --gold:#f5c451; --green:#5ddc9a; --red:#ff7a6b;
+    --blue:#6fb7ff;
+    --sh:0 6px 24px rgba(0,0,0,.35);
+    --safe-b:env(safe-area-inset-bottom,0px);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;height:100%;overflow:hidden;
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans Thai","Sarabun",sans-serif;
+    background:var(--bg);color:var(--ink)}
+  #map{position:absolute;inset:0;background:#0d1a13}
+
+  /* ---------- top bar ---------- */
+  #top{position:absolute;top:0;left:0;right:0;z-index:600;
+    padding:calc(env(safe-area-inset-top,0px) + 8px) 10px 8px;
+    display:flex;gap:8px;align-items:center;pointer-events:none}
+  #gps{pointer-events:auto;flex:1;background:rgba(20,40,29,.9);backdrop-filter:blur(8px);
+    border:1px solid var(--line);border-radius:14px;padding:8px 12px;box-shadow:var(--sh);
+    font-size:12.5px;line-height:1.45}
+  #gps b{color:var(--gold);font-size:13px}
+  #gps .acc{color:var(--dim);font-size:11.5px}
+
+  /* ---------- side buttons ---------- */
+  #side{position:absolute;right:10px;top:calc(env(safe-area-inset-top,0px) + 76px);
+    z-index:600;display:flex;flex-direction:column;gap:8px}
+  .rb{width:48px;height:48px;border-radius:14px;border:1px solid var(--line);
+    background:rgba(27,51,38,.94);color:var(--ink);font-size:20px;box-shadow:var(--sh);
+    display:flex;align-items:center;justify-content:center;cursor:pointer}
+  .rb:active{transform:scale(.94)}
+  .rb.on{background:var(--gold);color:#14281d;border-color:var(--gold)}
+
+  /* ---------- crosshair ---------- */
+  #cross{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:500;
+    display:none;pointer-events:none}
+  #cross.show{display:block}
+  #cross i{position:absolute;background:var(--gold)}
+  #cross .h{width:46px;height:2px;left:-23px;top:-1px}
+  #cross .v{width:2px;height:46px;left:-1px;top:-23px}
+  #cross .o{width:16px;height:16px;left:-8px;top:-8px;border:2px solid var(--gold);
+    border-radius:50%;background:transparent}
+
+  /* ---------- bottom dock ---------- */
+  #dock{position:absolute;left:0;right:0;bottom:0;z-index:650;
+    background:linear-gradient(180deg,rgba(20,40,29,.5),rgba(20,40,29,.97) 28%);
+    padding-bottom:var(--safe-b)}
+  #live{margin:0 10px 6px;background:rgba(27,51,38,.95);border:1px solid var(--line);
+    border-radius:14px;padding:9px 12px;display:none;box-shadow:var(--sh)}
+  #live.show{display:block}
+  #live .big{font-size:21px;font-weight:800;color:var(--gold);letter-spacing:.2px}
+  #live .sub{font-size:11.5px;color:var(--dim);margin-top:2px}
+  #live .row{display:flex;gap:8px;margin-top:9px}
+  #tabs{display:flex;gap:6px;padding:0 10px 10px}
+  .tb{flex:1;background:var(--panel);border:1px solid var(--line);border-radius:14px;
+    padding:10px 4px;text-align:center;font-size:11.5px;color:var(--ink);cursor:pointer;
+    line-height:1.3}
+  .tb span{display:block;font-size:19px;margin-bottom:2px}
+  .tb.on{background:var(--gold);color:#14281d;border-color:var(--gold);font-weight:700}
+
+  /* ---------- sheet ---------- */
+  #sheet{position:absolute;left:0;right:0;bottom:0;z-index:700;background:var(--bg);
+    border-top-left-radius:20px;border-top-right-radius:20px;border-top:1px solid var(--line);
+    transform:translateY(110%);transition:transform .26s cubic-bezier(.3,.8,.3,1);
+    max-height:82vh;display:flex;flex-direction:column;box-shadow:0 -10px 40px rgba(0,0,0,.5)}
+  #sheet.open{transform:translateY(0)}
+  #shead{padding:12px 14px 8px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line)}
+  #shead h2{margin:0;font-size:15.5px;flex:1}
+  #sbody{padding:12px 14px calc(16px + var(--safe-b));overflow-y:auto;-webkit-overflow-scrolling:touch}
+  .x{width:34px;height:34px;border-radius:10px;border:1px solid var(--line);background:var(--panel);
+    color:var(--ink);font-size:17px;cursor:pointer}
+
+  /* ---------- generic ---------- */
+  .btn{border:none;border-radius:12px;padding:12px 14px;font-size:14px;font-weight:700;
+    cursor:pointer;font-family:inherit}
+  .btn.p{background:var(--gold);color:#14281d}
+  .btn.s{background:var(--panel2);color:var(--ink);border:1px solid var(--line)}
+  .btn.d{background:#4a2420;color:var(--red);border:1px solid #6b352f}
+  .btn.full{width:100%}
+  .btn:active{opacity:.82}
+  .g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .g1{display:grid;gap:8px}
+  label{display:block;font-size:12px;color:var(--dim);margin:10px 0 4px}
+  input,textarea,select{width:100%;background:var(--panel);border:1px solid var(--line);
+    border-radius:11px;padding:11px 12px;color:var(--ink);font-size:15px;font-family:inherit}
+  input:focus,textarea:focus{outline:2px solid var(--gold);outline-offset:-1px}
+  .hint{font-size:12px;color:var(--dim);line-height:1.6}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:11px 12px;margin-bottom:8px}
+  .card .nm{font-weight:700;font-size:14.5px}
+  .card .ow{font-size:12.5px;color:var(--gold);margin-top:1px}
+  .card .mt{font-size:11.5px;color:var(--dim);margin-top:3px;line-height:1.5}
+  .card .ac{display:flex;gap:6px;margin-top:9px}
+  .card .ac button{flex:1;font-size:12px;padding:8px 6px;border-radius:10px}
+  .chip{display:inline-block;background:var(--panel2);border:1px solid var(--line);
+    border-radius:999px;padding:3px 9px;font-size:11px;color:var(--dim);margin:0 4px 4px 0}
+  .dirbadge{display:inline-flex;align-items:center;justify-content:center;min-width:52px;
+    background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:3px 7px;
+    font-size:11px;color:var(--blue);margin-right:6px}
+  .empty{text-align:center;color:var(--dim);font-size:13px;padding:26px 10px;line-height:1.7}
+  .sep{height:1px;background:var(--line);margin:14px 0}
+  .warn{background:#3a2f16;border:1px solid #6b5a2a;border-radius:12px;padding:10px 12px;
+    font-size:12px;color:#f3dca0;line-height:1.65}
+
+  /* ---------- map labels ---------- */
+  .plot-label{background:rgba(20,40,29,.86)!important;border:1px solid var(--line)!important;
+    color:#fff!important;font-size:11.5px!important;font-weight:700;padding:2px 6px!important;
+    border-radius:7px!important;box-shadow:none!important;white-space:nowrap}
+  .plot-label::before{display:none!important}
+  .vtx{background:var(--gold);width:13px;height:13px;border-radius:50%;
+    border:2px solid #14281d;box-shadow:0 1px 4px rgba(0,0,0,.5)}
+  .me{width:18px;height:18px;border-radius:50%;background:var(--blue);
+    border:3px solid #fff;box-shadow:0 0 0 2px rgba(111,183,255,.4),0 2px 6px rgba(0,0,0,.5)}
+  .leaflet-popup-content-wrapper{background:var(--panel);color:var(--ink);border-radius:14px}
+  .leaflet-popup-tip{background:var(--panel)}
+  .leaflet-popup-content{margin:11px 13px;font-size:13px;line-height:1.6}
+  .leaflet-popup-content b{color:var(--gold)}
+  .leaflet-control-attribution{font-size:9px!important;background:rgba(0,0,0,.4)!important;color:#ccc!important}
+  .leaflet-control-attribution a{color:#9cf!important}
+  #toast{position:absolute;left:50%;bottom:calc(120px + var(--safe-b));transform:translateX(-50%);
+    z-index:900;background:rgba(0,0,0,.88);color:#fff;padding:10px 16px;border-radius:999px;
+    font-size:13px;opacity:0;transition:opacity .25s;pointer-events:none;max-width:88vw;text-align:center}
+  #toast.show{opacity:1}
+</style>
+</head>
+<body>
+
+<div id="map"></div>
+
+<div id="cross"><i class="h"></i><i class="v"></i><i class="o"></i></div>
+
+<div id="top">
+  <div id="gps">
+    <b id="gpsMain">ยังไม่รู้ตำแหน่ง</b>
+    <div class="acc" id="gpsSub">กดปุ่มเป้าด้านขวาเพื่อหาตำแหน่งตัวเอง</div>
+  </div>
+</div>
+
+<div id="side">
+  <button class="rb" id="bLoc" title="ตำแหน่งฉัน">◎</button>
+  <button class="rb" id="bLayer" title="เปลี่ยนแผนที่">▤</button>
+  <button class="rb" id="bLbl" title="ชื่อเจ้าของ">ก</button>
+</div>
+
+<div id="dock">
+  <div id="live">
+    <div class="big" id="liveArea">0 ตารางวา</div>
+    <div class="sub" id="liveSub">แตะบนแผนที่เพื่อปักมุมแปลง</div>
+    <div class="row">
+      <button class="btn s" id="bPin" style="flex:1">ปักกลางจอ</button>
+      <button class="btn s" id="bHere" style="flex:1">ปักที่ฉันยืน</button>
+      <button class="btn s" id="bUndo" style="flex:0 0 58px">↶</button>
+      <button class="btn p" id="bSave" style="flex:1.2">บันทึก</button>
+    </div>
+  </div>
+  <div id="tabs">
+    <div class="tb" data-t="measure"><span>⬡</span>วัดพื้นที่</div>
+    <div class="tb" data-t="near"><span>⌖</span>รอบตัวฉัน</div>
+    <div class="tb" data-t="list"><span>▦</span>แปลงของฉัน</div>
+    <div class="tb" data-t="tools"><span>⚙</span>เครื่องมือ</div>
+  </div>
+</div>
+
+<div id="sheet">
+  <div id="shead"><h2 id="stitle">หัวข้อ</h2><button class="x" id="sclose">✕</button></div>
+  <div id="sbody"></div>
+</div>
+
+<div id="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+/* ============================================================
+   ที่ดินรอบตัว  —  วัดไร่-งาน-วา / เก็บชื่อเจ้าของแปลงข้างเคียง
+   ============================================================ */
+
+/* ---------- helpers ---------- */
+const $ = s => document.querySelector(s);
+const R = 6378137;
+const d2r = Math.PI/180;
+const LS = 'landplot.v1';
+
+function toast(m, ms=2200){ const t=$('#toast'); t.textContent=m; t.classList.add('show');
+  clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('show'), ms); }
+
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+/* พื้นที่แบบ geodesic (spherical excess) -> ตร.ม. */
+function areaSqm(pts){
+  const n = pts.length; if(n<3) return 0;
+  let a = 0;
+  for(let i=0;i<n;i++){
+    const p1 = pts[i], p2 = pts[(i+1)%n];
+    a += ((p2[1]-p1[1])*d2r) * (2 + Math.sin(p1[0]*d2r) + Math.sin(p2[0]*d2r));
+  }
+  return Math.abs(a * R * R / 2);
+}
+function distM(a,b){
+  const dLat=(b[0]-a[0])*d2r, dLng=(b[1]-a[1])*d2r;
+  const s=Math.sin(dLat/2)**2 + Math.cos(a[0]*d2r)*Math.cos(b[0]*d2r)*Math.sin(dLng/2)**2;
+  return 2*R*Math.asin(Math.sqrt(s));
+}
+function perimM(pts, closed=true){
+  let d=0; for(let i=0;i<pts.length-1;i++) d+=distM(pts[i],pts[i+1]);
+  if(closed && pts.length>2) d+=distM(pts[pts.length-1],pts[0]);
+  return d;
+}
+/* ไร่ - งาน - ตารางวา  (1 ไร่=1600 ตร.ม., 1 งาน=400, 1 ตร.วา=4) */
+function toRai(sqm){
+  const wa = sqm/4;
+  const rai = Math.floor(sqm/1600);
+  let rest = sqm - rai*1600;
+  const ngan = Math.floor(rest/400);
+  rest -= ngan*400;
+  const sqwa = rest/4;
+  return {rai, ngan, wa: sqwa, totalWa: wa};
+}
+function raiText(sqm){
+  if(sqm<=0) return '0 ตารางวา';
+  const r = toRai(sqm);
+  const parts=[];
+  if(r.rai) parts.push(r.rai+' ไร่');
+  if(r.ngan) parts.push(r.ngan+' งาน');
+  if(r.wa>=0.05 || !parts.length) parts.push((r.wa<10? r.wa.toFixed(1): Math.round(r.wa))+' ตร.วา');
+  return parts.join(' ');
+}
+function raiShort(sqm){
+  const r=toRai(sqm);
+  return `${r.rai}-${r.ngan}-${r.wa<10?r.wa.toFixed(1):Math.round(r.wa)}`;
+}
+function bearing(a,b){
+  const y=Math.sin((b[1]-a[1])*d2r)*Math.cos(b[0]*d2r);
+  const x=Math.cos(a[0]*d2r)*Math.sin(b[0]*d2r)-Math.sin(a[0]*d2r)*Math.cos(b[0]*d2r)*Math.cos((b[1]-a[1])*d2r);
+  return (Math.atan2(y,x)/d2r+360)%360;
+}
+const DIRS=['ทิศเหนือ','เหนือ-ออก','ทิศตะวันออก','ใต้-ออก','ทิศใต้','ใต้-ตก','ทิศตะวันตก','เหนือ-ตก'];
+function dirName(deg){ return DIRS[Math.round(deg/45)%8]; }
+function centroid(pts){
+  let la=0,ln=0; pts.forEach(p=>{la+=p[0];ln+=p[1]});
+  return [la/pts.length, ln/pts.length];
+}
+function fmtM(m){ return m>=1000 ? (m/1000).toFixed(2)+' กม.' : Math.round(m)+' ม.'; }
+
+/* ---------- storage ---------- */
+let plots = [];
+function load(){
+  try{ plots = JSON.parse(localStorage.getItem(LS)||'[]'); }catch(e){ plots=[]; }
+  if(!Array.isArray(plots)) plots=[];
+}
+function save(){
+  try{ localStorage.setItem(LS, JSON.stringify(plots)); }
+  catch(e){ toast('บันทึกไม่ได้ (พื้นที่เครื่องเต็ม?)'); }
+}
+load();
+
+/* ---------- map ---------- */
+const map = L.map('map',{zoomControl:false, attributionControl:true, tap:true})
+  .setView([15.87,100.99], 6);
+
+const BASES = [
+  { name:'ดาวเทียม (ชัด)', url:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    attr:'Esri World Imagery', max:19 },
+  { name:'ดาวเทียม + ชื่อถนน', url:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    attr:'Esri World Imagery', max:19, ref:true },
+  { name:'แผนที่ถนน', url:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    attr:'&copy; OpenStreetMap', max:19 }
+];
+let baseIdx = 1, baseLayer=null, refLayer=null;
+function setBase(i){
+  baseIdx = (i+BASES.length)%BASES.length;
+  const b = BASES[baseIdx];
+  if(baseLayer) map.removeLayer(baseLayer);
+  if(refLayer){ map.removeLayer(refLayer); refLayer=null; }
+  baseLayer = L.tileLayer(b.url,{maxZoom:b.max, maxNativeZoom:b.max, attribution:b.attr}).addTo(map);
+  baseLayer.bringToBack();
+  if(b.ref){
+    refLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+      {maxZoom:19, maxNativeZoom:19, opacity:.95}).addTo(map);
+  }
+  toast(b.name);
+}
+setBase(1);
+
+/* ---------- my position ---------- */
+let me = null, meAcc = null, meMarker=null, meCircle=null, watchId=null, follow=false;
+
+function renderMe(){
+  if(!me) return;
+  if(!meMarker){
+    meMarker = L.marker(me,{icon:L.divIcon({className:'',html:'<div class="me"></div>',iconSize:[18,18],iconAnchor:[9,9]}),
+      zIndexOffset:1000, interactive:false}).addTo(map);
+    meCircle = L.circle(me,{radius:meAcc||10, color:'#6fb7ff', weight:1, fillColor:'#6fb7ff', fillOpacity:.14, interactive:false}).addTo(map);
+  } else {
+    meMarker.setLatLng(me); meCircle.setLatLng(me).setRadius(meAcc||10);
+  }
+  $('#gpsMain').textContent = me[0].toFixed(6)+', '+me[1].toFixed(6);
+  const near = nearest(1)[0];
+  $('#gpsSub').innerHTML = 'แม่นยำ ±'+Math.round(meAcc||0)+' ม.'
+    + (near ? ' · ใกล้ <b style="color:#6fb7ff">'+esc(near.p.name)+'</b> '+fmtM(near.d) : ' · ยังไม่มีแปลงบันทึกไว้');
+  if(sheetTab==='near') openTab('near', true);
+}
+
+function startWatch(jump){
+  if(!navigator.geolocation){ toast('เครื่องนี้ไม่รองรับ GPS'); return; }
+  if(jump) toast('กำลังหาตำแหน่ง…');
+  if(watchId!=null) navigator.geolocation.clearWatch(watchId);
+  watchId = navigator.geolocation.watchPosition(pos=>{
+    me = [pos.coords.latitude, pos.coords.longitude];
+    meAcc = pos.coords.accuracy;
+    renderMe();
+    if(jump){ jump=false; map.setView(me, Math.max(map.getZoom(),18)); }
+    else if(follow) map.panTo(me,{animate:true});
+    if(walkOn) walkTick();
+  }, err=>{
+    const m = err.code===1 ? 'ไม่ได้อนุญาตให้ใช้ตำแหน่ง — เปิดสิทธิ์ Location ให้เว็บนี้ก่อน'
+            : err.code===3 ? 'หาตำแหน่งนานเกินไป ลองออกไปที่โล่ง'
+            : 'หาตำแหน่งไม่ได้';
+    toast(m, 4000);
+  }, {enableHighAccuracy:true, maximumAge:2000, timeout:20000});
+}
+
+$('#bLoc').onclick = ()=>{
+  if(!me){ startWatch(true); return; }
+  follow = !follow;
+  $('#bLoc').classList.toggle('on', follow);
+  map.setView(me, Math.max(map.getZoom(),18));
+  toast(follow? 'ล็อกตามตำแหน่งฉัน' : 'เลิกล็อกตำแหน่ง');
+};
+$('#bLayer').onclick = ()=> setBase(baseIdx+1);
+
+/* ---------- labels toggle ---------- */
+let showLabels = true;
+$('#bLbl').classList.add('on');
+$('#bLbl').onclick = ()=>{
+  showLabels = !showLabels;
+  $('#bLbl').classList.toggle('on', showLabels);
+  drawPlots();
+  toast(showLabels? 'แสดงชื่อบนแผนที่' : 'ซ่อนชื่อบนแผนที่');
+};
+
+/* ---------- saved plots layer ---------- */
+const plotLayer = L.layerGroup().addTo(map);
+const COLORS = ['#f5c451','#5ddc9a','#6fb7ff','#ff9f6b','#d08bff','#ff7a6b','#9fe86b','#7adcd0'];
+
+function drawPlots(){
+  plotLayer.clearLayers();
+  plots.forEach((p,i)=>{
+    if(!p.pts || p.pts.length<3) return;
+    const col = p.color || COLORS[i%COLORS.length];
+    const poly = L.polygon(p.pts,{color:col, weight:2.5, fillColor:col, fillOpacity:.22}).addTo(plotLayer);
+    const lbl = p.owner ? p.owner : p.name;
+    if(showLabels) poly.bindTooltip(esc(lbl)+' · '+raiShort(p.sqm)+' ไร่',{permanent:true,direction:'center',className:'plot-label'});
+    poly.on('click', ()=> popupFor(p, poly));
+  });
+}
+function popupFor(p, poly){
+  const c = centroid(p.pts);
+  let dtxt='';
+  if(me){ const d=distM(me,c); dtxt = `<br>ห่างจากที่ยืน ${fmtM(d)} · ${dirName(bearing(me,c))}`; }
+  const html = `<b>${esc(p.name)}</b><br>`
+    + (p.owner? `เจ้าของ: ${esc(p.owner)}<br>`:'')
+    + (p.deed? `โฉนด: ${esc(p.deed)}<br>`:'')
+    + `เนื้อที่: ${raiText(p.sqm)}<br>`
+    + `<span style="color:#a9c4b4;font-size:11.5px">${Math.round(p.sqm).toLocaleString()} ตร.ม. · รอบแปลง ${fmtM(perimM(p.pts))}</span>`
+    + (p.note? `<br><span style="font-size:12px">${esc(p.note)}</span>`:'')
+    + dtxt
+    + `<br><button class="btn s" style="margin-top:8px;width:100%;font-size:12.5px;padding:8px"
+         onclick="editPlot('${p.id}')">แก้ไข / ลบ</button>`;
+  poly.bindPopup(html,{maxWidth:260}).openPopup();
+}
+drawPlots();
+
+/* ---------- measuring ---------- */
+let draft = [];            // [[lat,lng],...]
+let draftPoly=null, draftLine=null, draftVtx=[];
+let measureOn = false, walkOn=false, walkLast=null;
+
+function setMeasure(on){
+  measureOn = on;
+  $('#live').classList.toggle('show', on);
+  $('#cross').classList.toggle('show', on);
+  document.querySelectorAll('.tb').forEach(t=>t.classList.toggle('on', on && t.dataset.t==='measure'));
+  if(!on){ clearDraft(); }
+}
+function clearDraft(){
+  draft=[]; walkOn=false; walkLast=null;
+  if(draftPoly){ map.removeLayer(draftPoly); draftPoly=null; }
+  if(draftLine){ map.removeLayer(draftLine); draftLine=null; }
+  draftVtx.forEach(m=>map.removeLayer(m)); draftVtx=[];
+  renderDraft();
+}
+function addPt(ll){
+  draft.push(ll);
+  renderDraft();
+  if(navigator.vibrate) navigator.vibrate(12);
+}
+function renderDraft(){
+  draftVtx.forEach(m=>map.removeLayer(m)); draftVtx=[];
+  draft.forEach(ll=>{
+    draftVtx.push(L.marker(ll,{icon:L.divIcon({className:'',html:'<div class="vtx"></div>',iconSize:[13,13],iconAnchor:[6.5,6.5]}),interactive:false}).addTo(map));
+  });
+  if(draftLine){ map.removeLayer(draftLine); draftLine=null; }
+  if(draftPoly){ map.removeLayer(draftPoly); draftPoly=null; }
+  if(draft.length===2){
+    draftLine = L.polyline(draft,{color:'#f5c451',weight:3,dashArray:'6,5'}).addTo(map);
+  } else if(draft.length>=3){
+    draftPoly = L.polygon(draft,{color:'#f5c451',weight:3,fillColor:'#f5c451',fillOpacity:.22,dashArray:'6,5'}).addTo(map);
+  }
+  const sqm = areaSqm(draft);
+  $('#liveArea').textContent = draft.length<3 ? (draft.length? draft.length+' มุม — ปักต่อ' : '0 ตารางวา') : raiText(sqm);
+  let sub;
+  if(draft.length<3){
+    sub = draft.length===2 ? 'ระยะ '+fmtM(distM(draft[0],draft[1]))+' · ปักอีกมุมให้ครบ 3 เพื่อคิดพื้นที่'
+        : 'แตะบนแผนที่ หรือกดปุ่มด้านล่างเพื่อปักมุมแปลง';
+  } else {
+    sub = Math.round(sqm).toLocaleString()+' ตร.ม. · '+draft.length+' มุม · รอบแปลง '+fmtM(perimM(draft));
+  }
+  if(walkOn) sub = '🚶 กำลังเดินรอบแปลง… ' + sub;
+  $('#liveSub').textContent = sub;
+}
+map.on('click', e=>{ if(measureOn) addPt([e.latlng.lat, e.latlng.lng]); });
+
+$('#bPin').onclick = ()=>{ const c=map.getCenter(); addPt([c.lat,c.lng]); };
+$('#bHere').onclick = ()=>{
+  if(!me){ toast('ยังไม่รู้ตำแหน่ง — กดปุ่มเป้าก่อน'); startWatch(true); return; }
+  if(meAcc>30) toast('สัญญาณ GPS ยังหยาบ (±'+Math.round(meAcc)+' ม.)');
+  addPt([me[0],me[1]]); map.panTo(me);
+};
+$('#bUndo').onclick = ()=>{ if(draft.length){ draft.pop(); renderDraft(); } };
+$('#bSave').onclick = ()=>{
+  if(draft.length<3){ toast('ต้องมีอย่างน้อย 3 มุม'); return; }
+  openSave();
+};
+
+function walkTick(){
+  if(!walkOn || !me) return;
+  if(meAcc>25) return;
+  if(!walkLast || distM(walkLast, me) >= 6){
+    walkLast = [me[0],me[1]];
+    addPt(walkLast);
+  }
+}
+
+/* ---------- sheet ---------- */
+let sheetTab=null;
+function openSheet(title, html){
+  $('#stitle').textContent = title;
+  $('#sbody').innerHTML = html;
+  $('#sheet').classList.add('open');
+}
+function closeSheet(){ $('#sheet').classList.remove('open'); sheetTab=null;
+  document.querySelectorAll('.tb').forEach(t=>t.classList.toggle('on', measureOn && t.dataset.t==='measure')); }
+$('#sclose').onclick = closeSheet;
+
+document.querySelectorAll('.tb').forEach(tb=>{
+  tb.onclick = ()=>{
+    const t = tb.dataset.t;
+    if(t==='measure'){ closeSheet(); setMeasure(!measureOn); if(measureOn) openMeasureHelp(); return; }
+    openTab(t);
+  };
+});
+function markTab(t){
+  sheetTab=t;
+  document.querySelectorAll('.tb').forEach(x=>x.classList.toggle('on', x.dataset.t===t));
+}
+function openTab(t, silent){
+  markTab(t);
+  if(t==='near') openNear(silent);
+  if(t==='list') openList();
+  if(t==='tools') openTools();
+}
+
+function openMeasureHelp(){
+  toast('โหมดวัดพื้นที่: แตะมุมแปลงไปเรื่อยๆ');
+}
+
+/* ---------- รอบตัวฉัน ---------- */
+function nearest(n){
+  if(!me) return [];
+  return plots.filter(p=>p.pts&&p.pts.length>=3).map(p=>{
+    const c=centroid(p.pts);
+    return {p, c, d:distM(me,c), b:bearing(me,c)};
+  }).sort((a,b)=>a.d-b.d).slice(0,n||50);
+}
+function openNear(silent){
+  if(!me){
+    openSheet('รอบตัวฉัน', `<div class="empty">ยังไม่รู้ตำแหน่งของคุณ<br>กดปุ่ม ◎ ด้านขวาเพื่อเปิด GPS ก่อน</div>
+      <button class="btn p full" onclick="startWatch(true)">เปิด GPS หาตำแหน่ง</button>`);
+    return;
+  }
+  const list = nearest(30);
+  let html = `<div class="hint">คุณยืนอยู่ที่ <b style="color:#f5c451">${me[0].toFixed(6)}, ${me[1].toFixed(6)}</b> (±${Math.round(meAcc||0)} ม.)</div>
+    <div style="display:flex;gap:8px;margin:10px 0 4px">
+      <button class="btn s" style="flex:1;font-size:12.5px" onclick="openGMap()">เปิด Google Maps</button>
+      <button class="btn s" style="flex:1;font-size:12.5px" onclick="openGEarth()">เปิด Google Earth</button>
+    </div>
+    <div style="display:flex;gap:8px;margin-bottom:4px">
+      <button class="btn s" style="flex:1;font-size:12.5px" onclick="openLands()">เช็กโฉนด LandsMaps</button>
+      <button class="btn s" style="flex:1;font-size:12.5px" onclick="copyPos()">คัดลอกพิกัด</button>
+    </div><div class="sep"></div>`;
+  if(!list.length){
+    html += `<div class="empty">ยังไม่มีแปลงที่บันทึกไว้<br>กด “วัดพื้นที่” แล้วเดินรอบแปลง หรือแตะมุมแปลงบนภาพดาวเทียม<br>แล้วใส่ชื่อเจ้าของไว้ ครั้งหน้ามายืนที่นี่จะรู้เลยว่าข้างๆเป็นของใคร</div>`;
+  } else {
+    html += `<div class="hint" style="margin-bottom:8px">แปลงที่บันทึกไว้ เรียงจากใกล้ตัวไปไกล</div>`;
+    list.forEach(o=>{
+      html += `<div class="card">
+        <div style="display:flex;align-items:flex-start;gap:8px">
+          <span class="dirbadge">${dirName(o.b)}</span>
+          <div style="flex:1;min-width:0">
+            <div class="nm">${esc(o.p.name)}</div>
+            ${o.p.owner?`<div class="ow">เจ้าของ: ${esc(o.p.owner)}</div>`:''}
+            <div class="mt">${raiText(o.p.sqm)} · ห่าง ${fmtM(o.d)}${o.p.deed?' · โฉนด '+esc(o.p.deed):''}</div>
+          </div>
+        </div>
+        <div class="ac">
+          <button class="btn s" onclick="zoomPlot('${o.p.id}')">ดูบนแผนที่</button>
+          <button class="btn s" onclick="navTo(${o.c[0]},${o.c[1]})">นำทางไป</button>
+        </div></div>`;
+    });
+  }
+  openSheet('รอบตัวฉัน', html);
+}
+
+/* ---------- แปลงของฉัน ---------- */
+function openList(){
+  let html='';
+  if(!plots.length){
+    html = `<div class="empty">ยังไม่มีแปลงที่บันทึกไว้<br><br>วิธีเริ่ม: กดแท็บ “วัดพื้นที่” → แตะมุมแปลงบนภาพดาวเทียม (หรือกด “เดินรอบแปลง”) → กด “บันทึก” แล้วใส่ชื่อเจ้าของ</div>`;
+  } else {
+    const total = plots.reduce((s,p)=>s+(p.sqm||0),0);
+    html += `<div class="card"><div class="nm">รวมทั้งหมด ${plots.length} แปลง</div>
+      <div class="ow">${raiText(total)}</div>
+      <div class="mt">${Math.round(total).toLocaleString()} ตร.ม.</div></div><div class="sep"></div>`;
+    plots.slice().sort((a,b)=>(b.sqm||0)-(a.sqm||0)).forEach(p=>{
+      html += `<div class="card">
+        <div class="nm">${esc(p.name)}</div>
+        ${p.owner?`<div class="ow">เจ้าของ: ${esc(p.owner)}</div>`:''}
+        <div class="mt">${raiText(p.sqm)} · ${p.pts.length} มุม${p.deed?' · โฉนด '+esc(p.deed):''}${p.note?'<br>'+esc(p.note):''}</div>
+        <div class="ac">
+          <button class="btn s" onclick="zoomPlot('${p.id}')">ดูแผนที่</button>
+          <button class="btn s" onclick="editPlot('${p.id}')">แก้ไข</button>
+          <button class="btn d" onclick="delPlot('${p.id}')">ลบ</button>
+        </div></div>`;
+    });
+  }
+  openSheet('แปลงของฉัน', html);
+}
+
+/* ---------- เครื่องมือ ---------- */
+function openTools(){
+  const html = `
+    <div class="g1">
+      <button class="btn p full" onclick="startWalk()">🚶 เดินรอบแปลง (บันทึกอัตโนมัติ)</button>
+      <button class="btn s full" onclick="openGMap()">เปิดจุดนี้ใน Google Maps (ดาวเทียม)</button>
+      <button class="btn s full" onclick="openGEarth()">เปิดจุดนี้ใน Google Earth</button>
+      <button class="btn s full" onclick="openLands()">เช็กเลขโฉนด/เนื้อที่ ที่ LandsMaps กรมที่ดิน</button>
+    </div>
+    <div class="sep"></div>
+    <div class="hint" style="margin-bottom:8px">สำรองข้อมูล — ข้อมูลเก็บในเครื่องนี้เท่านั้น ถ้าล้างข้อมูลเบราว์เซอร์จะหาย ควรส่งออกเก็บไว้</div>
+    <div class="g2">
+      <button class="btn s" onclick="expJSON()">ส่งออกไฟล์สำรอง</button>
+      <button class="btn s" onclick="$('#impFile').click()">นำเข้าไฟล์สำรอง</button>
+    </div>
+    <div style="margin-top:8px">
+      <button class="btn s full" onclick="expKML()">ส่งออก KML → เปิดใน Google Earth</button>
+    </div>
+    <input type="file" id="impFile" accept=".json,application/json" style="display:none">
+    <div class="sep"></div>
+    <div class="warn"><b>เรื่องชื่อเจ้าของที่ดิน</b><br>
+      Google Maps / Google Earth ไม่มีข้อมูลเจ้าของที่ดิน และ LandsMaps ของกรมที่ดินก็<b>ไม่แสดงชื่อเจ้าของ</b> (แสดงแค่รูปแปลง เลขโฉนด เนื้อที่ ราคาประเมิน) เพราะเป็นข้อมูลส่วนบุคคล
+      ถ้าต้องการชื่อเจ้าของจริงต้องขอคัดสำเนาโฉนด/ตรวจสอบสารบบที่สำนักงานที่ดินในพื้นที่
+      <br><br>แอปนี้จึงให้คุณ<b>จดชื่อเจ้าของที่คุณรู้เองไว้กับแปลง</b> แล้วมันจะโชว์บนแผนที่ให้ ครั้งหน้ามายืนจุดนี้ก็รู้เลยว่าข้างๆเป็นของใคร
+    </div>
+    <div class="sep"></div>
+    <div class="hint">ติดไว้ที่หน้าจอมือถือ: Android Chrome → เมนู ⋮ → “เพิ่มไปที่หน้าจอหลัก” / iPhone Safari → ปุ่มแชร์ → “เพิ่มไปยังหน้าจอโฮม”</div>
+    <div class="sep"></div>
+    <button class="btn d full" onclick="wipe()">ลบข้อมูลทั้งหมด</button>
+  `;
+  openSheet('เครื่องมือ', html);
+  setTimeout(()=>{
+    const f=$('#impFile'); if(f) f.onchange = e=>{
+      const file=e.target.files[0]; if(!file) return;
+      const fr=new FileReader();
+      fr.onload=()=>{
+        try{
+          const data=JSON.parse(fr.result);
+          const arr = Array.isArray(data)? data : data.plots;
+          if(!Array.isArray(arr)) throw 0;
+          let add=0;
+          arr.forEach(p=>{
+            if(p && Array.isArray(p.pts) && p.pts.length>=3){
+              if(!plots.some(q=>q.id===p.id)){
+                p.id = p.id || uid();
+                p.sqm = p.sqm || areaSqm(p.pts);
+                plots.push(p); add++;
+              }
+            }
+          });
+          save(); drawPlots(); openList();
+          toast('นำเข้าแล้ว '+add+' แปลง');
+        }catch(err){ toast('ไฟล์ไม่ถูกต้อง'); }
+      };
+      fr.readAsText(file);
+    };
+  },0);
+}
+
+function startWalk(){
+  if(!me){ toast('เปิด GPS ก่อน'); startWatch(true); return; }
+  setMeasure(true);
+  closeSheet();
+  walkOn = true; walkLast=null;
+  follow = true; $('#bLoc').classList.add('on');
+  renderDraft();
+  toast('เริ่มเดินรอบแปลงเลย — ระบบปักมุมให้ทุก ~6 เมตร กดบันทึกเมื่อเดินครบรอบ', 4200);
+}
+
+/* ---------- save / edit ---------- */
+function uid(){ return 'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,6); }
+
+function openSave(editId){
+  const p = editId ? plots.find(x=>x.id===editId) : null;
+  const pts = p ? p.pts : draft.slice();
+  const sqm = areaSqm(pts);
+  const html = `
+    <div class="card"><div class="nm" style="color:#f5c451;font-size:19px">${raiText(sqm)}</div>
+      <div class="mt">${Math.round(sqm).toLocaleString()} ตร.ม. · ${pts.length} มุม · รอบแปลง ${fmtM(perimM(pts))}</div></div>
+    <label>ชื่อแปลง / ที่เรียกกัน</label>
+    <input id="fName" placeholder="เช่น นาหลังบ้าน, ไร่ติดถนน" value="${esc(p?p.name:'')}">
+    <label>ชื่อเจ้าของ (ที่คุณรู้)</label>
+    <input id="fOwner" placeholder="เช่น ลุงสมชาย, นาของป้าแดง" value="${esc(p?p.owner||'':'')}">
+    <label>เลขโฉนด / เลขที่ดิน (ถ้ามี)</label>
+    <input id="fDeed" placeholder="เช่น 12345" value="${esc(p?p.deed||'':'')}">
+    <label>บันทึกเพิ่ม</label>
+    <textarea id="fNote" rows="2" placeholder="เช่น ปลูกมัน, เช่าอยู่, ติดลำเหมือง">${esc(p?p.note||'':'')}</textarea>
+    <label>สีบนแผนที่</label>
+    <div id="fColors" style="display:flex;gap:7px;flex-wrap:wrap;margin-bottom:4px"></div>
+    <div class="sep"></div>
+    <button class="btn p full" id="fOk">${editId?'บันทึกการแก้ไข':'บันทึกแปลงนี้'}</button>
+    ${editId?`<button class="btn d full" style="margin-top:8px" onclick="delPlot('${editId}')">ลบแปลงนี้</button>`:''}
+  `;
+  openSheet(editId?'แก้ไขแปลง':'บันทึกแปลงใหม่', html);
+  let color = p && p.color ? p.color : COLORS[plots.length%COLORS.length];
+  const cw = $('#fColors');
+  COLORS.forEach(c=>{
+    const b=document.createElement('button');
+    b.style.cssText=`width:38px;height:38px;border-radius:11px;border:3px solid ${c===color?'#fff':'transparent'};background:${c};cursor:pointer`;
+    b.onclick=()=>{ color=c; [...cw.children].forEach(x=>x.style.borderColor='transparent'); b.style.borderColor='#fff'; };
+    cw.appendChild(b);
+  });
+  $('#fOk').onclick = ()=>{
+    const name = $('#fName').value.trim() || ('แปลงที่ '+(plots.length+1));
+    const rec = {
+      id: editId || uid(),
+      name, owner:$('#fOwner').value.trim(), deed:$('#fDeed').value.trim(),
+      note:$('#fNote').value.trim(), color, pts, sqm,
+      at: p?p.at:new Date().toISOString()
+    };
+    if(editId){ plots = plots.map(x=>x.id===editId?rec:x); }
+    else { plots.push(rec); }
+    save(); drawPlots(); closeSheet();
+    if(!editId){ setMeasure(false); }
+    toast('บันทึกแล้ว: '+name+' ('+raiText(sqm)+')', 2600);
+  };
+}
+window.editPlot = id=>{ map.closePopup(); openSave(id); };
+window.delPlot = id=>{
+  const p = plots.find(x=>x.id===id); if(!p) return;
+  if(!confirm('ลบ "'+p.name+'" ?')) return;
+  plots = plots.filter(x=>x.id!==id);
+  save(); drawPlots(); map.closePopup();
+  if(sheetTab==='list') openList(); else if(sheetTab==='near') openNear(); else closeSheet();
+  toast('ลบแล้ว');
+};
+window.zoomPlot = id=>{
+  const p = plots.find(x=>x.id===id); if(!p) return;
+  closeSheet();
+  map.fitBounds(L.latLngBounds(p.pts).pad(0.35));
+  setTimeout(()=>{
+    plotLayer.eachLayer(l=>{
+      if(l.getLatLngs && JSON.stringify(L.latLngBounds(l.getLatLngs()).toBBoxString())===JSON.stringify(L.latLngBounds(p.pts).toBBoxString())){
+        popupFor(p,l);
+      }
+    });
+  },420);
+};
+
+/* ---------- external links ---------- */
+function pt(){
+  if(me) return me;
+  const c=map.getCenter(); return [c.lat,c.lng];
+}
+window.openGMap = ()=>{ const p=pt();
+  window.open(`https://www.google.com/maps/@?api=1&map_action=map&center=${p[0]},${p[1]}&zoom=19&basemap=satellite`,'_blank'); };
+window.openGEarth = ()=>{ const p=pt();
+  window.open(`https://earth.google.com/web/@${p[0]},${p[1]},0a,500d,35y,0h,0t,0r`,'_blank'); };
+window.openLands = ()=>{ window.open('https://landsmaps.dol.go.th/','_blank');
+  toast('ใน LandsMaps กดปุ่มตำแหน่งปัจจุบัน แล้วแตะ 2 ครั้งบนแปลง', 4000); };
+window.navTo = (la,ln)=> window.open(`https://www.google.com/maps/dir/?api=1&destination=${la},${ln}`,'_blank');
+window.copyPos = ()=>{ const p=pt(); const s=p[0].toFixed(6)+', '+p[1].toFixed(6);
+  (navigator.clipboard? navigator.clipboard.writeText(s): Promise.reject())
+    .then(()=>toast('คัดลอกแล้ว: '+s)).catch(()=>prompt('พิกัด',s)); };
+window.startWatch = startWatch;
+
+/* ---------- export ---------- */
+function dl(name, text, mime){
+  const b=new Blob([text],{type:mime||'application/octet-stream'});
+  const u=URL.createObjectURL(b); const a=document.createElement('a');
+  a.href=u; a.download=name; document.body.appendChild(a); a.click();
+  setTimeout(()=>{URL.revokeObjectURL(u); a.remove();},800);
+}
+window.expJSON = ()=>{
+  if(!plots.length){ toast('ยังไม่มีข้อมูล'); return; }
+  dl('ที่ดิน-สำรอง-'+new Date().toISOString().slice(0,10)+'.json',
+     JSON.stringify({app:'landplot',v:1,plots},null,1),'application/json');
+  toast('ส่งออกไฟล์สำรองแล้ว');
+};
+window.expKML = ()=>{
+  if(!plots.length){ toast('ยังไม่มีข้อมูล'); return; }
+  const esx = s=>String(s||'').replace(/[<>&]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;'}[c]));
+  let k = `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>แปลงที่ดินของฉัน</name>\n`;
+  plots.forEach(p=>{
+    const coords = p.pts.map(x=>x[1].toFixed(7)+','+x[0].toFixed(7)+',0').join(' ')
+      + ' ' + p.pts[0][1].toFixed(7)+','+p.pts[0][0].toFixed(7)+',0';
+    k += `<Placemark><name>${esx(p.name)}${p.owner?' ('+esx(p.owner)+')':''}</name>`
+      + `<description>เจ้าของ: ${esx(p.owner||'-')}\nเนื้อที่: ${esx(raiText(p.sqm))}\nโฉนด: ${esx(p.deed||'-')}\n${esx(p.note||'')}</description>`
+      + `<Style><LineStyle><color>ff51c4f5</color><width>3</width></LineStyle>`
+      + `<PolyStyle><color>5551c4f5</color></PolyStyle></Style>`
+      + `<Polygon><outerBoundaryIs><LinearRing><coordinates>${coords}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>\n`;
+  });
+  k += `</Document></kml>`;
+  dl('แปลงที่ดิน.kml', k, 'application/vnd.google-earth.kml+xml');
+  toast('ได้ไฟล์ KML — เปิดด้วยแอป Google Earth ได้เลย', 3500);
+};
+window.wipe = ()=>{
+  if(!confirm('ลบแปลงทั้งหมด '+plots.length+' แปลง ออกจากเครื่องนี้?')) return;
+  plots=[]; save(); drawPlots(); closeSheet(); toast('ลบข้อมูลทั้งหมดแล้ว');
+};
+
+/* ---------- boot ---------- */
+if(plots.length){
+  try{
+    const all=[]; plots.forEach(p=>p.pts.forEach(x=>all.push(x)));
+    if(all.length) map.fitBounds(L.latLngBounds(all).pad(0.3));
+  }catch(e){}
+}
+startWatch(!plots.length);
+setTimeout(()=>{ if(!plots.length) toast('แตะแท็บ “วัดพื้นที่” เพื่อเริ่มวัดแปลงแรก', 4000); }, 1800);
+map.on('movestart', ()=>{ if(follow && !walkOn){ follow=false; $('#bLoc').classList.remove('on'); } });
+
+/* ---------- offline (ใช้ได้แม้สัญญาณไม่ดีในที่นา) ---------- */
+if('serviceWorker' in navigator){
+  window.addEventListener('load', ()=>{
+    navigator.serviceWorker.register('sw.js').catch(()=>{});
+  });
+}
+</script>
+</body>
+</html>
