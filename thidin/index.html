@@ -22,7 +22,8 @@
     --safe-b:env(safe-area-inset-bottom,0px);
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-  html,body{margin:0;padding:0;height:100%;overflow:hidden;
+  html,body{margin:0;padding:0;width:100%;height:100%;height:100dvh;overflow:hidden;
+    position:fixed;top:0;left:0;overscroll-behavior:none;touch-action:manipulation;
     font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans Thai","Sarabun",sans-serif;
     background:var(--bg);color:var(--ink)}
   #map{position:absolute;inset:0;background:#0d1a13}
@@ -77,11 +78,17 @@
   #sheet{position:absolute;left:0;right:0;bottom:0;z-index:700;background:var(--bg);
     border-top-left-radius:20px;border-top-right-radius:20px;border-top:1px solid var(--line);
     transform:translateY(110%);transition:transform .26s cubic-bezier(.3,.8,.3,1);
-    max-height:82vh;display:flex;flex-direction:column;box-shadow:0 -10px 40px rgba(0,0,0,.5)}
+    height:var(--sheet-h,72dvh);max-height:92dvh;
+    display:flex;flex-direction:column;box-shadow:0 -10px 40px rgba(0,0,0,.5)}
   #sheet.open{transform:translateY(0)}
-  #shead{padding:12px 14px 8px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line)}
+  #sheet.drag{transition:none}
+  #sgrip{padding:9px 0 3px;display:flex;justify-content:center;cursor:grab;touch-action:none;flex:0 0 auto}
+  #sgrip i{display:block;width:44px;height:5px;border-radius:999px;background:var(--line)}
+  #shead{padding:4px 14px 8px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line);flex:0 0 auto}
   #shead h2{margin:0;font-size:15.5px;flex:1}
-  #sbody{padding:12px 14px calc(16px + var(--safe-b));overflow-y:auto;-webkit-overflow-scrolling:touch}
+  /* เว้นที่ด้านล่างให้พ้นแถบที่อยู่เว็บของ Safari/Chrome บนมือถือ */
+  #sbody{padding:12px 14px calc(92px + var(--safe-b));overflow-y:auto;-webkit-overflow-scrolling:touch;
+    overscroll-behavior:contain;flex:1 1 auto;min-height:0}
   .x{width:34px;height:34px;border-radius:10px;border:1px solid var(--line);background:var(--panel);
     color:var(--ink);font-size:17px;cursor:pointer}
 
@@ -176,6 +183,7 @@
 </div>
 
 <div id="sheet">
+  <div id="sgrip"><i></i></div>
   <div id="shead"><h2 id="stitle">หัวข้อ</h2><button class="x" id="sclose">✕</button></div>
   <div id="sbody"></div>
 </div>
@@ -442,7 +450,7 @@ function renderDraft(){
     sub = Math.round(sqm).toLocaleString()+' ตร.ม. · '+draft.length+' มุม · รอบแปลง '+fmtM(perimM(draft));
   }
   if(walkOn) sub = '🚶 กำลังเดินรอบแปลง… ' + sub;
-  if(locked) sub = '✓ ปิดรูปแปลงแล้ว · ' + sub + ' — กดปุ่มปักเพื่อแก้เพิ่ม';
+  if(locked && draft.length>=3) sub = '✓ ปิดรูปแปลงแล้ว · ' + Math.round(sqm).toLocaleString()+' ตร.ม. · '+draft.length+' มุม';
   $('#liveSub').textContent = sub;
   $('#liveArea').style.color = locked ? '#5ddc9a' : '#f5c451';
 }
@@ -454,7 +462,7 @@ $('#bHere').onclick = ()=>{
   if(meAcc>30) toast('สัญญาณ GPS ยังหยาบ (±'+Math.round(meAcc)+' ม.)');
   addPt([me[0],me[1]]); map.panTo(me);
 };
-$('#bUndo').onclick = ()=>{ if(draft.length){ draft.pop(); renderDraft(); } };
+$('#bUndo').onclick = ()=>{ if(draft.length){ draft.pop(); if(draft.length<3) locked=false; renderDraft(); } };
 $('#bSave').onclick = ()=>{
   if(draft.length<3){ toast('ยังปิดรูปแปลงไม่ได้ ต้องปักอย่างน้อย 3 มุม'); return; }
   locked = true; walkOn = false;      // ปิดรูปแปลง หยุดปักมุมเพิ่ม
@@ -481,6 +489,42 @@ function openSheet(title, html){
 function closeSheet(){ $('#sheet').classList.remove('open'); sheetTab=null;
   document.querySelectorAll('.tb').forEach(t=>t.classList.toggle('on', measureOn && t.dataset.t==='measure')); }
 $('#sclose').onclick = closeSheet;
+
+/* ---------- ลากแผงขึ้น-ลง / ย่อ-ขยาย ---------- */
+(function(){
+  const sh = $('#sheet'), gp = $('#sgrip');
+  let sy=0, sh0=0, dragging=false;
+  const vh = ()=> window.innerHeight;
+  const clamp = h => Math.max(150, Math.min(h, vh()*0.92));
+  gp.addEventListener('pointerdown', e=>{
+    dragging=true; sy=e.clientY; sh0=sh.getBoundingClientRect().height;
+    sh.classList.add('drag'); gp.setPointerCapture(e.pointerId);
+  });
+  gp.addEventListener('pointermove', e=>{
+    if(!dragging) return;
+    e.preventDefault();
+    sh.style.height = clamp(sh0 + (sy - e.clientY)) + 'px';
+  });
+  function end(){
+    if(!dragging) return;
+    dragging=false; sh.classList.remove('drag');
+    const h = sh.getBoundingClientRect().height;
+    if(h < vh()*0.22){ closeSheet(); sh.style.height = ''; return; }
+    const snaps = [vh()*0.42, vh()*0.72, vh()*0.92];
+    let best = snaps[0];
+    snaps.forEach(s=>{ if(Math.abs(s-h) < Math.abs(best-h)) best=s; });
+    sh.style.height = Math.round(best)+'px';
+  }
+  gp.addEventListener('pointerup', end);
+  gp.addEventListener('pointercancel', end);
+  gp.addEventListener('dblclick', ()=>{
+    const h = sh.getBoundingClientRect().height;
+    sh.style.height = (h > vh()*0.8 ? vh()*0.42 : vh()*0.92) + 'px';
+  });
+  window.addEventListener('resize', ()=>{
+    if(sh.style.height) sh.style.height = clamp(parseFloat(sh.style.height))+'px';
+  });
+})();
 
 document.querySelectorAll('.tb').forEach(tb=>{
   tb.onclick = ()=>{
