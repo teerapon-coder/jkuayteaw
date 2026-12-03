@@ -1,7 +1,7 @@
 /* ที่ดินรอบตัว — service worker
    - ตัวแอป: cache ไว้ใช้ออฟไลน์
    - ภาพแผนที่ดาวเทียม: เก็บแผ่นที่เคยเปิดไว้ (จำกัดจำนวน) ให้กลับมาดูได้แม้ไม่มีเน็ต */
-const APP = 'landplot-app-v2';
+const APP = 'landplot-app-v3';
 const TILES = 'landplot-tiles-v1';
 const TILE_MAX = 1200;
 const SHELL = [
@@ -55,10 +55,10 @@ self.addEventListener('fetch', e => {
     return;
   }
 
-  // ตัวแอป -> network first, ล้มเหลวใช้ของใน cache
+  // ตัวแอป -> network first (ไม่ใช้แคชของเบราว์เซอร์ เพื่อให้ได้เวอร์ชันล่าสุดเสมอ)
   e.respondWith((async () => {
     try {
-      const res = await fetch(req);
+      const res = await fetch(new Request(req, {cache:'no-store'}));
       if (res && res.ok && url.origin === self.location.origin) {
         const c = await caches.open(APP); c.put(req, res.clone());
       }

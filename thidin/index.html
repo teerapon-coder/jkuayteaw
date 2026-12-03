@@ -51,6 +51,12 @@
   #cross{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:500;
     display:none;pointer-events:none}
   #cross.show{display:block}
+  #pinbar{position:absolute;left:10px;right:70px;top:calc(env(safe-area-inset-top,0px) + 76px);
+    z-index:640;background:#ff9f6b;color:#14281d;border-radius:14px;padding:10px 12px;
+    display:none;align-items:center;gap:8px;box-shadow:var(--sh);font-size:13px;font-weight:700}
+  #pinbar.show{display:flex}
+  #pinbar button{margin-left:auto;background:#14281d;color:#ffd9a8;border:none;border-radius:9px;
+    padding:7px 11px;font-size:12px;font-weight:700;font-family:inherit;cursor:pointer}
   #cross i{position:absolute;background:var(--gold)}
   #cross .h{width:46px;height:2px;left:-23px;top:-1px}
   #cross .v{width:2px;height:46px;left:-1px;top:-23px}
@@ -163,6 +169,8 @@
   </div>
 </div>
 
+<div id="pinbar">📍 แตะบนแผนที่ตรงไหนก็ได้ เพื่อปักหมุด<button id="pinCancel">ยกเลิก</button></div>
+
 <div id="side">
   <button class="rb" id="bLoc" title="ตำแหน่งฉัน">◎</button>
   <button class="rb" id="bPinDrop" title="ปักหมุดกันลืม" style="font-size:22px">📍</button>
@@ -207,6 +215,7 @@
    ============================================================ */
 
 /* ---------- helpers ---------- */
+const APP_VER = '2026-12-03 c';
 const $ = s => document.querySelector(s);
 const R = 6378137;
 const d2r = Math.PI/180;
@@ -445,12 +454,13 @@ window.setPinMode = setPinMode;
 function setPinMode(on){
   pinMode = on;
   $('#bPinDrop').classList.toggle('on', on);
+  $('#pinbar').classList.toggle('show', on);
   if(on){
     if(measureOn) setMeasure(false);
     closeSheet();
-    toast('แตะบนแผนที่ตรงไหนก็ได้ เพื่อปักหมุดตรงนั้น (กด 📍 ซ้ำเพื่อปักที่ตัวเอง)', 4200);
   }
 }
+$('#pinCancel').onclick = ()=> setPinMode(false);
 $('#bPinDrop').onclick = ()=>{
   if(pinMode){ setPinMode(false); openPinForm(null, true); return; }  // กดซ้ำ = ปักที่ตัวเอง
   setPinMode(true);
@@ -806,6 +816,9 @@ function openTools(){
     <div class="sep"></div>
     <div class="hint">ติดไว้ที่หน้าจอมือถือ: Android Chrome → เมนู ⋮ → “เพิ่มไปที่หน้าจอหลัก” / iPhone Safari → ปุ่มแชร์ → “เพิ่มไปยังหน้าจอโฮม”</div>
     <div class="sep"></div>
+    <div class="hint" style="margin-bottom:8px">เวอร์ชัน <b style="color:#f5c451">${APP_VER}</b> — ถ้าปุ่มใหม่ยังไม่มา กดปุ่มนี้เพื่อล้างของเก่าในเครื่องแล้วโหลดใหม่</div>
+    <button class="btn s full" onclick="forceUpdate()">ดึงเวอร์ชันล่าสุด</button>
+    <div class="sep"></div>
     <button class="btn d full" onclick="wipe()">ลบข้อมูลทั้งหมด</button>
   `;
   openSheet('เครื่องมือ', html);
@@ -979,6 +992,20 @@ window.expKML = ()=>{
   k += `</Document></kml>`;
   dl('แปลงที่ดิน.kml', k, 'application/vnd.google-earth.kml+xml');
   toast('ได้ไฟล์ KML — เปิดด้วยแอป Google Earth ได้เลย', 3500);
+};
+window.forceUpdate = async ()=>{
+  toast('กำลังดึงเวอร์ชันล่าสุด…');
+  try{
+    if('serviceWorker' in navigator){
+      const rs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(rs.map(r=>r.unregister()));
+    }
+    if(window.caches){
+      const ks = await caches.keys();
+      await Promise.all(ks.filter(k=>k.indexOf('landplot-app')===0).map(k=>caches.delete(k)));
+    }
+  }catch(e){}
+  location.replace(location.pathname + '?v=' + Date.now());
 };
 window.wipe = ()=>{
   if(!confirm('ลบทั้งหมด '+plots.length+' แปลง และ '+pins.length+' หมุด?'+(fbUser?'\n(จะลบบนคลาวด์และทุกเครื่องด้วย)':''))) return;
