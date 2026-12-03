@@ -183,6 +183,9 @@
 <div id="toast"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script>
 /* ============================================================
    ที่ดินรอบตัว  —  วัดไร่-งาน-วา / เก็บชื่อเจ้าของแปลงข้างเคียง
@@ -256,15 +259,21 @@ function centroid(pts){
 function fmtM(m){ return m>=1000 ? (m/1000).toFixed(2)+' กม.' : Math.round(m)+' ม.'; }
 
 /* ---------- storage ---------- */
-let plots = [];
+let plots = [], dels = {};
 function load(){
   try{ plots = JSON.parse(localStorage.getItem(LS)||'[]'); }catch(e){ plots=[]; }
   if(!Array.isArray(plots)) plots=[];
+  try{ dels = JSON.parse(localStorage.getItem(LS+'.del')||'{}'); }catch(e){ dels={}; }
+  if(!dels || typeof dels!=='object') dels={};
 }
 function save(){
-  try{ localStorage.setItem(LS, JSON.stringify(plots)); }
-  catch(e){ toast('บันทึกไม่ได้ (พื้นที่เครื่องเต็ม?)'); }
+  try{
+    localStorage.setItem(LS, JSON.stringify(plots));
+    localStorage.setItem(LS+'.del', JSON.stringify(dels));
+  }catch(e){ toast('บันทึกไม่ได้ (พื้นที่เครื่องเต็ม?)'); }
 }
+/* บันทึกลงเครื่อง + วาดใหม่ + ส่งขึ้นคลาวด์ให้ทุกเครื่องเห็น */
+function commit(){ save(); drawPlots(); syncPush(); }
 load();
 
 /* ---------- map ---------- */
@@ -563,6 +572,8 @@ function openList(){
 /* ---------- เครื่องมือ ---------- */
 function openTools(){
   const html = `
+    ${syncCardHTML()}
+    <div class="sep"></div>
     <div class="g1">
       <button class="btn p full" onclick="startWalk()">🚶 เดินรอบแปลง (บันทึกอัตโนมัติ)</button>
       <button class="btn s full" onclick="openGMap()">เปิดจุดนี้ใน Google Maps (ดาวเทียม)</button>
@@ -606,11 +617,12 @@ function openTools(){
               if(!plots.some(q=>q.id===p.id)){
                 p.id = p.id || uid();
                 p.sqm = p.sqm || areaSqm(p.pts);
+                p.up = p.up || Date.now();
                 plots.push(p); add++;
               }
             }
           });
-          save(); drawPlots(); openList();
+          commit(); openList();
           toast('นำเข้าแล้ว '+add+' แปลง');
         }catch(err){ toast('ไฟล์ไม่ถูกต้อง'); }
       };
@@ -670,9 +682,10 @@ function openSave(editId){
       note:$('#fNote').value.trim(), color, pts, sqm,
       at: p?p.at:new Date().toISOString()
     };
+    rec.up = Date.now();
     if(editId){ plots = plots.map(x=>x.id===editId?rec:x); }
     else { plots.push(rec); }
-    save(); drawPlots(); closeSheet();
+    commit(); closeSheet();
     if(!editId){ setMeasure(false); }
     toast('บันทึกแล้ว: '+name+' ('+raiText(sqm)+')', 2600);
   };
@@ -682,7 +695,8 @@ window.delPlot = id=>{
   const p = plots.find(x=>x.id===id); if(!p) return;
   if(!confirm('ลบ "'+p.name+'" ?')) return;
   plots = plots.filter(x=>x.id!==id);
-  save(); drawPlots(); map.closePopup();
+  dels[id] = Date.now();
+  commit(); map.closePopup();
   if(sheetTab==='list') openList(); else if(sheetTab==='near') openNear(); else closeSheet();
   toast('ลบแล้ว');
 };
@@ -747,11 +761,114 @@ window.expKML = ()=>{
   toast('ได้ไฟล์ KML — เปิดด้วยแอป Google Earth ได้เลย', 3500);
 };
 window.wipe = ()=>{
-  if(!confirm('ลบแปลงทั้งหมด '+plots.length+' แปลง ออกจากเครื่องนี้?')) return;
-  plots=[]; save(); drawPlots(); closeSheet(); toast('ลบข้อมูลทั้งหมดแล้ว');
+  if(!confirm('ลบแปลงทั้งหมด '+plots.length+' แปลง?'+(fbUser?'\n(จะลบบนคลาวด์และทุกเครื่องด้วย)':''))) return;
+  const t=Date.now(); plots.forEach(p=>{ dels[p.id]=t; });
+  plots=[]; commit(); closeSheet(); toast('ลบข้อมูลทั้งหมดแล้ว');
 };
 
+/* ============================================================
+   ซิงก์ทุกเครื่อง — ใช้ Firebase โปรเจกต์เดิม (jkuayteaw-order)
+   เก็บที่เอกสาร private/lands ซึ่งกฎ Firestore เดิมอนุญาต
+   ให้อ่าน/เขียนได้เฉพาะเจ้าของร้าน/พนักงานที่ล็อกอินแล้ว
+   ============================================================ */
+const FB_CONFIG = {
+  apiKey: "AIzaSyDNtqzd2Rd8AjAgE9T-znjPlyD5ZWv1JvM",
+  authDomain: "jkuayteaw-order.firebaseapp.com",
+  projectId: "jkuayteaw-order"
+};
+let fbReady=false, fbUser=null, fbDoc=null, unsub=null, lastPayload='', syncErr='';
+
+function syncInit(tries){
+  tries = tries||0;
+  if(typeof firebase==='undefined' || !firebase.initializeApp || !firebase.firestore){
+    if(tries < 25) return setTimeout(()=>syncInit(tries+1), 400);   // รอสคริปต์โหลด (เน็ตช้า)
+    return;
+  }
+  try{
+    firebase.initializeApp(FB_CONFIG);
+    fbDoc = firebase.firestore().doc('private/lands');
+    fbReady = true;
+    firebase.auth().onAuthStateChanged(u=>{
+      fbUser = u; syncErr='';
+      if(unsub){ unsub(); unsub=null; }
+      if(u){ listenRemote(); }
+      if(sheetTab==='tools') openTools();
+    });
+    firebase.auth().getRedirectResult().then(r=>{ if(r && r.user) toast('เข้าสู่ระบบแล้ว — ข้อมูลจะตรงกันทุกเครื่อง',3000); }).catch(()=>{});
+  }catch(e){ fbReady=false; }
+}
+function listenRemote(){
+  if(!fbDoc) return;
+  unsub = fbDoc.onSnapshot(snap=>{
+    const d = snap.exists ? (snap.data()||{}) : {};
+    mergeRemote(d);
+  }, err=>{
+    syncErr = err.code||'error';
+    if(sheetTab==='tools') openTools();
+    toast('ซิงก์ไม่ได้: '+syncErr, 3500);
+  });
+}
+function mergeRemote(d){
+  const rp = Array.isArray(d.plots) ? d.plots : [];
+  const rd = (d.del && typeof d.del==='object') ? d.del : {};
+  lastPayload = JSON.stringify({p:rp,d:rd});
+  Object.keys(rd).forEach(id=>{ if(!dels[id] || dels[id] < rd[id]) dels[id] = rd[id]; });
+  const byId = {};
+  plots.forEach(p=>{ byId[p.id]=p; });
+  rp.forEach(p=>{
+    if(!p || !p.id || !Array.isArray(p.pts) || p.pts.length<3) return;
+    const cur = byId[p.id];
+    if(!cur || (p.up||0) > (cur.up||0)) byId[p.id] = p;
+  });
+  const merged = Object.keys(byId).map(k=>byId[k])
+    .filter(p => !(dels[p.id] && dels[p.id] >= (p.up||0)));
+  plots = merged;
+  save(); drawPlots();
+  if(sheetTab==='list') openList(); else if(sheetTab==='near') openNear(true);
+  syncPush();   // ถ้าเครื่องนี้มีของใหม่กว่า จะส่งขึ้นให้เครื่องอื่น
+}
+function syncPush(){
+  if(!fbReady || !fbUser || !fbDoc) return;
+  const s = JSON.stringify({p:plots,d:dels});
+  if(s === lastPayload) return;
+  lastPayload = s;
+  fbDoc.set({plots, del:dels, up:Date.now()}).catch(e=>{
+    syncErr = e.code||'error'; lastPayload='';
+    toast('ส่งข้อมูลขึ้นคลาวด์ไม่สำเร็จ: '+syncErr, 3500);
+  });
+}
+window.syncLogin = async ()=>{
+  if(!fbReady){ toast('ยังเชื่อมต่อคลาวด์ไม่ได้ ลองเปิดใหม่อีกครั้ง'); return; }
+  const prov = new firebase.auth.GoogleAuthProvider();
+  prov.setCustomParameters({prompt:'select_account'});
+  try{ await firebase.auth().signInWithPopup(prov); toast('เข้าสู่ระบบแล้ว — ข้อมูลตรงกันทุกเครื่อง',3000); }
+  catch(e){
+    const c = e.code||'';
+    if(c==='auth/popup-blocked' || c==='auth/cancelled-popup-request' || c==='auth/operation-not-supported-in-this-environment'){
+      try{ await firebase.auth().signInWithRedirect(prov); }catch(e2){ toast('เข้าสู่ระบบไม่สำเร็จ'); }
+    } else if(c!=='auth/popup-closed-by-user'){ toast('เข้าสู่ระบบไม่สำเร็จ ('+c+')', 3500); }
+  }
+};
+window.syncLogout = ()=>{
+  if(!fbReady) return;
+  firebase.auth().signOut().then(()=>toast('ออกจากระบบแล้ว (ข้อมูลยังอยู่ในเครื่องนี้)',3000));
+};
+function syncCardHTML(){
+  if(!fbReady) return `<div class="card"><div class="nm">ซิงก์ทุกเครื่อง</div>
+    <div class="mt">ยังเชื่อมต่อคลาวด์ไม่ได้ — ตอนนี้เก็บเฉพาะในเครื่องนี้</div></div>`;
+  if(fbUser) return `<div class="card" style="border-color:#5ddc9a">
+      <div class="nm" style="color:#5ddc9a">● ซิงก์ทุกเครื่องแล้ว</div>
+      <div class="mt">${esc(fbUser.email||fbUser.displayName||'')}<br>
+      บันทึกแปลงจากเครื่องไหน อีกเครื่องเห็นทันที${syncErr?'<br><span style="color:#ff7a6b">ปัญหา: '+esc(syncErr)+'</span>':''}</div>
+      <div class="ac"><button class="btn s" onclick="syncLogout()">ออกจากระบบ</button></div></div>`;
+  return `<div class="card" style="border-color:#f5c451">
+      <div class="nm" style="color:#f5c451">○ ยังไม่ซิงก์ — เก็บแค่ในเครื่องนี้</div>
+      <div class="mt">เข้าสู่ระบบด้วย Google บัญชีเดิม (teeraponkub1507@gmail.com) แล้วข้อมูลแปลงที่ดินจะตรงกันทุกเครื่อง ทั้งมือถือและคอม</div>
+      <div class="ac"><button class="btn p" onclick="syncLogin()">เข้าสู่ระบบ Google เพื่อซิงก์</button></div></div>`;
+}
+
 /* ---------- boot ---------- */
+syncInit();
 if(plots.length){
   try{
     const all=[]; plots.forEach(p=>p.pts.forEach(x=>all.push(x)));
