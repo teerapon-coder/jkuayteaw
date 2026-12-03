@@ -128,6 +128,12 @@
     color:#fff!important;font-size:11.5px!important;font-weight:700;padding:2px 6px!important;
     border-radius:7px!important;box-shadow:none!important;white-space:nowrap}
   .plot-label::before{display:none!important}
+  .pin{width:17px;height:17px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);
+    background:var(--c,#ff9f6b);border:2.5px solid #14281d;box-shadow:0 2px 6px rgba(0,0,0,.55)}
+  .pin-label{background:rgba(20,40,29,.86)!important;border:1px solid var(--line)!important;
+    color:#ffd9a8!important;font-size:11px!important;font-weight:700;padding:2px 6px!important;
+    border-radius:7px!important;box-shadow:none!important;white-space:nowrap}
+  .pin-label::before{display:none!important}
   .vtx{background:var(--gold);width:13px;height:13px;border-radius:50%;
     border:2px solid #14281d;box-shadow:0 1px 4px rgba(0,0,0,.5)}
   .me{width:18px;height:18px;border-radius:50%;background:var(--blue);
@@ -159,6 +165,7 @@
 
 <div id="side">
   <button class="rb" id="bLoc" title="ตำแหน่งฉัน">◎</button>
+  <button class="rb" id="bPinDrop" title="ปักหมุดกันลืม" style="font-size:22px">📍</button>
   <button class="rb" id="bLayer" title="เปลี่ยนแผนที่">▤</button>
   <button class="rb" id="bLbl" title="ชื่อเจ้าของ">ก</button>
 </div>
@@ -267,21 +274,24 @@ function centroid(pts){
 function fmtM(m){ return m>=1000 ? (m/1000).toFixed(2)+' กม.' : Math.round(m)+' ม.'; }
 
 /* ---------- storage ---------- */
-let plots = [], dels = {};
+let plots = [], pins = [], dels = {};
 function load(){
   try{ plots = JSON.parse(localStorage.getItem(LS)||'[]'); }catch(e){ plots=[]; }
   if(!Array.isArray(plots)) plots=[];
+  try{ pins = JSON.parse(localStorage.getItem(LS+'.pins')||'[]'); }catch(e){ pins=[]; }
+  if(!Array.isArray(pins)) pins=[];
   try{ dels = JSON.parse(localStorage.getItem(LS+'.del')||'{}'); }catch(e){ dels={}; }
   if(!dels || typeof dels!=='object') dels={};
 }
 function save(){
   try{
     localStorage.setItem(LS, JSON.stringify(plots));
+    localStorage.setItem(LS+'.pins', JSON.stringify(pins));
     localStorage.setItem(LS+'.del', JSON.stringify(dels));
   }catch(e){ toast('บันทึกไม่ได้ (พื้นที่เครื่องเต็ม?)'); }
 }
 /* บันทึกลงเครื่อง + วาดใหม่ + ส่งขึ้นคลาวด์ให้ทุกเครื่องเห็น */
-function commit(){ save(); drawPlots(); syncPush(); }
+function commit(){ save(); drawPlots(); drawPins(); syncPush(); }
 load();
 
 /* ---------- map ---------- */
@@ -365,7 +375,7 @@ $('#bLbl').classList.add('on');
 $('#bLbl').onclick = ()=>{
   showLabels = !showLabels;
   $('#bLbl').classList.toggle('on', showLabels);
-  drawPlots();
+  drawPlots(); drawPins();
   toast(showLabels? 'แสดงชื่อบนแผนที่' : 'ซ่อนชื่อบนแผนที่');
 };
 
@@ -400,6 +410,102 @@ function popupFor(p, poly){
   poly.bindPopup(html,{maxWidth:260}).openPopup();
 }
 drawPlots();
+
+/* ---------- หมุดกันลืม ---------- */
+const pinLayer = L.layerGroup().addTo(map);
+const PIN_COLORS = ['#ff9f6b','#f5c451','#5ddc9a','#6fb7ff','#d08bff','#ff7a6b'];
+
+function drawPins(){
+  pinLayer.clearLayers();
+  pins.forEach(pn=>{
+    if(typeof pn.lat!=='number' || typeof pn.lng!=='number') return;
+    const col = pn.color || PIN_COLORS[0];
+    const m = L.marker([pn.lat,pn.lng],{icon:L.divIcon({className:'',
+      html:'<div class="pin" style="--c:'+col+'"></div>', iconSize:[17,17], iconAnchor:[8,16]})}).addTo(pinLayer);
+    if(showLabels) m.bindTooltip(esc(pn.name),{permanent:true,direction:'top',offset:[0,-14],className:'pin-label'});
+    m.on('click', ()=>{
+      let dtxt='';
+      if(me){ const d=distM(me,[pn.lat,pn.lng]); dtxt = `<br>ห่างจากที่ยืน ${fmtM(d)} · ${dirName(bearing(me,[pn.lat,pn.lng]))}`; }
+      m.bindPopup(`<b>📍 ${esc(pn.name)}</b><br>`
+        + (pn.note? esc(pn.note)+'<br>':'')
+        + `<span style="color:#a9c4b4;font-size:11.5px">${pn.lat.toFixed(6)}, ${pn.lng.toFixed(6)}</span>`
+        + dtxt
+        + `<div style="display:flex;gap:6px;margin-top:8px">
+             <button class="btn s" style="flex:1;font-size:12px;padding:8px" onclick="navTo(${pn.lat},${pn.lng})">นำทาง</button>
+             <button class="btn s" style="flex:1;font-size:12px;padding:8px" onclick="editPin('${pn.id}')">แก้ไข / ลบ</button>
+           </div>`,{maxWidth:260}).openPopup();
+    });
+  });
+}
+drawPins();
+
+$('#bPinDrop').onclick = ()=> openPinForm(null, !!me);
+
+function openPinForm(editId, useMe){
+  const pn = editId ? pins.find(x=>x.id===editId) : null;
+  let lat, lng, src;
+  if(pn){ lat=pn.lat; lng=pn.lng; src='เดิม'; }
+  else if(useMe && me){ lat=me[0]; lng=me[1]; src='ที่ฉันยืน'+(meAcc?' (±'+Math.round(meAcc)+' ม.)':''); }
+  else { const c=map.getCenter(); lat=c.lat; lng=c.lng; src='กลางจอ'; }
+  const html = `
+    <div class="card"><div class="nm">📍 ตำแหน่งหมุด: <span style="color:#f5c451">${src}</span></div>
+      <div class="mt" id="pCoord">${lat.toFixed(6)}, ${lng.toFixed(6)}</div>
+      ${editId?'':`<div class="ac">
+        <button class="btn s" onclick="repin(1)">ใช้ที่ฉันยืน</button>
+        <button class="btn s" onclick="repin(0)">ใช้กลางจอ</button></div>`}
+    </div>
+    <label>ชื่อหมุด</label>
+    <input id="pName" placeholder="เช่น หลักเขตมุมใต้, บ่อน้ำ, ทางเข้าไร่" value="${esc(pn?pn.name:'')}">
+    <label>บันทึกกันลืม</label>
+    <textarea id="pNote" rows="3" placeholder="เช่น ตรงนี้เป็นหลักปูนของลุงสมชาย, จอดรถตรงนี้ได้">${esc(pn?pn.note||'':'')}</textarea>
+    <label>สีหมุด</label>
+    <div id="pColors" style="display:flex;gap:7px;flex-wrap:wrap;margin-bottom:4px"></div>
+    <div class="sep"></div>
+    <button class="btn p full" id="pOk">${editId?'บันทึกการแก้ไข':'บันทึกหมุดนี้'}</button>
+    ${editId?`<button class="btn d full" style="margin-top:8px" onclick="delPin('${editId}')">ลบหมุดนี้</button>`:''}
+  `;
+  openSheet(editId?'แก้ไขหมุด':'ปักหมุดกันลืม', html);
+  markTab(null);
+  let color = pn && pn.color ? pn.color : PIN_COLORS[pins.length%PIN_COLORS.length];
+  const cw = $('#pColors');
+  PIN_COLORS.forEach(c=>{
+    const btn=document.createElement('button');
+    btn.style.cssText=`width:38px;height:38px;border-radius:11px;border:3px solid ${c===color?'#fff':'transparent'};background:${c};cursor:pointer`;
+    btn.onclick=()=>{ color=c; [...cw.children].forEach(x=>x.style.borderColor='transparent'); btn.style.borderColor='#fff'; };
+    cw.appendChild(btn);
+  });
+  window.repin = useGps=>{
+    if(useGps){
+      if(!me){ toast('ยังไม่รู้ตำแหน่ง — กดปุ่ม ◎ ก่อน'); startWatch(true); return; }
+      lat=me[0]; lng=me[1];
+    } else { const c=map.getCenter(); lat=c.lat; lng=c.lng; }
+    $('#pCoord').textContent = lat.toFixed(6)+', '+lng.toFixed(6);
+    toast(useGps?'ใช้ตำแหน่งที่คุณยืน':'ใช้จุดกลางจอ');
+  };
+  $('#pOk').onclick = ()=>{
+    const name = $('#pName').value.trim() || ('หมุดที่ '+(pins.length+1));
+    const rec = {id: editId||uid(), name, note:$('#pNote').value.trim(), color, lat, lng,
+      at: pn?pn.at:new Date().toISOString(), up: Date.now()};
+    if(editId){ pins = pins.map(x=>x.id===editId?rec:x); }
+    else { pins.push(rec); }
+    commit(); closeSheet();
+    map.setView([lat,lng], Math.max(map.getZoom(),18));
+    toast('ปักหมุดแล้ว: '+name, 2400);
+  };
+}
+window.editPin = id=>{ map.closePopup(); openPinForm(id); };
+window.delPin = id=>{
+  const pn = pins.find(x=>x.id===id); if(!pn) return;
+  if(!confirm('ลบหมุด "'+pn.name+'" ?')) return;
+  pins = pins.filter(x=>x.id!==id); dels[id]=Date.now();
+  commit(); map.closePopup();
+  if(sheetTab==='list') openList(); else if(sheetTab==='near') openNear(); else closeSheet();
+  toast('ลบหมุดแล้ว');
+};
+window.zoomPin = id=>{
+  const pn = pins.find(x=>x.id===id); if(!pn) return;
+  closeSheet(); map.setView([pn.lat,pn.lng], 19);
+};
 
 /* ---------- measuring ---------- */
 let draft = [];            // [[lat,lng],...]
@@ -551,10 +657,15 @@ function openMeasureHelp(){
 /* ---------- รอบตัวฉัน ---------- */
 function nearest(n){
   if(!me) return [];
-  return plots.filter(p=>p.pts&&p.pts.length>=3).map(p=>{
+  const a = plots.filter(p=>p.pts&&p.pts.length>=3).map(p=>{
     const c=centroid(p.pts);
-    return {p, c, d:distM(me,c), b:bearing(me,c)};
-  }).sort((a,b)=>a.d-b.d).slice(0,n||50);
+    return {kind:'plot', p, c, d:distM(me,c), b:bearing(me,c)};
+  });
+  const b = pins.filter(x=>typeof x.lat==='number').map(x=>{
+    const c=[x.lat,x.lng];
+    return {kind:'pin', p:x, c, d:distM(me,c), b:bearing(me,c)};
+  });
+  return a.concat(b).sort((x,y)=>x.d-y.d).slice(0, n||50);
 }
 function openNear(silent){
   if(!me){
@@ -573,21 +684,23 @@ function openNear(silent){
       <button class="btn s" style="flex:1;font-size:12.5px" onclick="copyPos()">คัดลอกพิกัด</button>
     </div><div class="sep"></div>`;
   if(!list.length){
-    html += `<div class="empty">ยังไม่มีแปลงที่บันทึกไว้<br>กด “วัดพื้นที่” แล้วเดินรอบแปลง หรือแตะมุมแปลงบนภาพดาวเทียม<br>แล้วใส่ชื่อเจ้าของไว้ ครั้งหน้ามายืนที่นี่จะรู้เลยว่าข้างๆเป็นของใคร</div>`;
+    html += `<div class="empty">ยังไม่มีแปลงหรือหมุดที่บันทึกไว้<br>กด “วัดพื้นที่” เพื่อวัดแปลง หรือกดปุ่ม 📍 เพื่อปักหมุดกันลืมตรงจุดที่ยืนอยู่</div>`;
   } else {
-    html += `<div class="hint" style="margin-bottom:8px">แปลงที่บันทึกไว้ เรียงจากใกล้ตัวไปไกล</div>`;
+    html += `<div class="hint" style="margin-bottom:8px">แปลงและหมุดที่บันทึกไว้ เรียงจากใกล้ตัวไปไกล</div>`;
     list.forEach(o=>{
+      const isPin = o.kind==='pin';
       html += `<div class="card">
         <div style="display:flex;align-items:flex-start;gap:8px">
           <span class="dirbadge">${dirName(o.b)}</span>
           <div style="flex:1;min-width:0">
-            <div class="nm">${esc(o.p.name)}</div>
-            ${o.p.owner?`<div class="ow">เจ้าของ: ${esc(o.p.owner)}</div>`:''}
-            <div class="mt">${raiText(o.p.sqm)} · ห่าง ${fmtM(o.d)}${o.p.deed?' · โฉนด '+esc(o.p.deed):''}</div>
+            <div class="nm">${isPin?'📍 ':''}${esc(o.p.name)}</div>
+            ${!isPin && o.p.owner?`<div class="ow">เจ้าของ: ${esc(o.p.owner)}</div>`:''}
+            <div class="mt">${isPin ? (o.p.note? esc(o.p.note)+'<br>':'')+'ห่าง '+fmtM(o.d)
+                                     : raiText(o.p.sqm)+' · ห่าง '+fmtM(o.d)+(o.p.deed?' · โฉนด '+esc(o.p.deed):'')}</div>
           </div>
         </div>
         <div class="ac">
-          <button class="btn s" onclick="zoomPlot('${o.p.id}')">ดูบนแผนที่</button>
+          <button class="btn s" onclick="${isPin?`zoomPin('${o.p.id}')`:`zoomPlot('${o.p.id}')`}">ดูบนแผนที่</button>
           <button class="btn s" onclick="navTo(${o.c[0]},${o.c[1]})">นำทางไป</button>
         </div></div>`;
     });
@@ -598,8 +711,10 @@ function openNear(silent){
 /* ---------- แปลงของฉัน ---------- */
 function openList(){
   let html='';
-  if(!plots.length){
-    html = `<div class="empty">ยังไม่มีแปลงที่บันทึกไว้<br><br>วิธีเริ่ม: กดแท็บ “วัดพื้นที่” → แตะมุมแปลงบนภาพดาวเทียม (หรือกด “เดินรอบแปลง”) → กด “บันทึก” แล้วใส่ชื่อเจ้าของ</div>`;
+  if(!plots.length && !pins.length){
+    html = `<div class="empty">ยังไม่มีแปลงหรือหมุดที่บันทึกไว้<br><br>วัดแปลง: แท็บ “วัดพื้นที่” → แตะมุมแปลง → กด “✓ สำเร็จ”<br>ปักหมุดกันลืม: ปุ่ม 📍 ด้านขวาของจอ</div>`;
+  } else if(!plots.length){
+    html = `<div class="hint" style="margin-bottom:10px">ยังไม่มีแปลงที่วัดไว้</div>`;
   } else {
     const total = plots.reduce((s,p)=>s+(p.sqm||0),0);
     html += `<div class="card"><div class="nm">รวมทั้งหมด ${plots.length} แปลง</div>
@@ -617,7 +732,21 @@ function openList(){
         </div></div>`;
     });
   }
-  openSheet('แปลงของฉัน', html);
+  if(pins.length){
+    html += `<div class="sep"></div><div class="hint" style="margin-bottom:8px">📍 หมุดกันลืม ${pins.length} จุด</div>`;
+    pins.slice().reverse().forEach(pn=>{
+      html += `<div class="card" style="border-left:4px solid ${pn.color||PIN_COLORS[0]}">
+        <div class="nm">📍 ${esc(pn.name)}</div>
+        ${pn.note?`<div class="mt">${esc(pn.note)}</div>`:''}
+        <div class="mt">${pn.lat.toFixed(6)}, ${pn.lng.toFixed(6)}${me?' · ห่าง '+fmtM(distM(me,[pn.lat,pn.lng])):''}</div>
+        <div class="ac">
+          <button class="btn s" onclick="zoomPin('${pn.id}')">ดูแผนที่</button>
+          <button class="btn s" onclick="editPin('${pn.id}')">แก้ไข</button>
+          <button class="btn d" onclick="delPin('${pn.id}')">ลบ</button>
+        </div></div>`;
+    });
+  }
+  openSheet('แปลง & หมุดของฉัน', html);
 }
 
 /* ---------- เครื่องมือ ---------- */
@@ -626,6 +755,7 @@ function openTools(){
     ${syncCardHTML()}
     <div class="sep"></div>
     <div class="g1">
+      <button class="btn p full" onclick="closeSheet();openPinForm(null,true)">📍 ปักหมุดกันลืม ตรงที่ยืนอยู่</button>
       <button class="btn p full" onclick="startWalk()">🚶 เดินรอบแปลง (บันทึกอัตโนมัติ)</button>
       <button class="btn s full" onclick="openGMap()">เปิดจุดนี้ใน Google Maps (ดาวเทียม)</button>
       <button class="btn s full" onclick="openGEarth()">เปิดจุดนี้ใน Google Earth</button>
@@ -673,8 +803,16 @@ function openTools(){
               }
             }
           });
+          let addPin=0;
+          const rpins = (data && Array.isArray(data.pins)) ? data.pins : [];
+          rpins.forEach(pn=>{
+            if(pn && typeof pn.lat==='number' && typeof pn.lng==='number' && !pins.some(q=>q.id===pn.id)){
+              pn.id = pn.id || uid(); pn.up = pn.up || Date.now();
+              pins.push(pn); addPin++;
+            }
+          });
           commit(); openList();
-          toast('นำเข้าแล้ว '+add+' แปลง');
+          toast('นำเข้าแล้ว '+add+' แปลง, '+addPin+' หมุด');
         }catch(err){ toast('ไฟล์ไม่ถูกต้อง'); }
       };
       fr.readAsText(file);
@@ -789,13 +927,13 @@ function dl(name, text, mime){
   setTimeout(()=>{URL.revokeObjectURL(u); a.remove();},800);
 }
 window.expJSON = ()=>{
-  if(!plots.length){ toast('ยังไม่มีข้อมูล'); return; }
+  if(!plots.length && !pins.length){ toast('ยังไม่มีข้อมูล'); return; }
   dl('ที่ดิน-สำรอง-'+new Date().toISOString().slice(0,10)+'.json',
-     JSON.stringify({app:'landplot',v:1,plots},null,1),'application/json');
+     JSON.stringify({app:'landplot',v:2,plots,pins},null,1),'application/json');
   toast('ส่งออกไฟล์สำรองแล้ว');
 };
 window.expKML = ()=>{
-  if(!plots.length){ toast('ยังไม่มีข้อมูล'); return; }
+  if(!plots.length && !pins.length){ toast('ยังไม่มีข้อมูล'); return; }
   const esx = s=>String(s||'').replace(/[<>&]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;'}[c]));
   let k = `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>แปลงที่ดินของฉัน</name>\n`;
   plots.forEach(p=>{
@@ -807,14 +945,20 @@ window.expKML = ()=>{
       + `<PolyStyle><color>5551c4f5</color></PolyStyle></Style>`
       + `<Polygon><outerBoundaryIs><LinearRing><coordinates>${coords}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>\n`;
   });
+  pins.forEach(pn=>{
+    k += `<Placemark><name>${esx(pn.name)}</name>`
+      + `<description>${esx(pn.note||'')}</description>`
+      + `<Point><coordinates>${pn.lng.toFixed(7)},${pn.lat.toFixed(7)},0</coordinates></Point></Placemark>\n`;
+  });
   k += `</Document></kml>`;
   dl('แปลงที่ดิน.kml', k, 'application/vnd.google-earth.kml+xml');
   toast('ได้ไฟล์ KML — เปิดด้วยแอป Google Earth ได้เลย', 3500);
 };
 window.wipe = ()=>{
-  if(!confirm('ลบแปลงทั้งหมด '+plots.length+' แปลง?'+(fbUser?'\n(จะลบบนคลาวด์และทุกเครื่องด้วย)':''))) return;
-  const t=Date.now(); plots.forEach(p=>{ dels[p.id]=t; });
-  plots=[]; commit(); closeSheet(); toast('ลบข้อมูลทั้งหมดแล้ว');
+  if(!confirm('ลบทั้งหมด '+plots.length+' แปลง และ '+pins.length+' หมุด?'+(fbUser?'\n(จะลบบนคลาวด์และทุกเครื่องด้วย)':''))) return;
+  const t=Date.now();
+  plots.forEach(p=>{ dels[p.id]=t; }); pins.forEach(p=>{ dels[p.id]=t; });
+  plots=[]; pins=[]; commit(); closeSheet(); toast('ลบข้อมูลทั้งหมดแล้ว');
 };
 
 /* ============================================================
@@ -859,31 +1003,35 @@ function listenRemote(){
     toast('ซิงก์ไม่ได้: '+syncErr, 3500);
   });
 }
-function mergeRemote(d){
-  const rp = Array.isArray(d.plots) ? d.plots : [];
-  const rd = (d.del && typeof d.del==='object') ? d.del : {};
-  lastPayload = JSON.stringify({p:rp,d:rd});
-  Object.keys(rd).forEach(id=>{ if(!dels[id] || dels[id] < rd[id]) dels[id] = rd[id]; });
+function mergeList(local, remote, ok){
   const byId = {};
-  plots.forEach(p=>{ byId[p.id]=p; });
-  rp.forEach(p=>{
-    if(!p || !p.id || !Array.isArray(p.pts) || p.pts.length<3) return;
+  local.forEach(p=>{ byId[p.id]=p; });
+  remote.forEach(p=>{
+    if(!p || !p.id || !ok(p)) return;
     const cur = byId[p.id];
     if(!cur || (p.up||0) > (cur.up||0)) byId[p.id] = p;
   });
-  const merged = Object.keys(byId).map(k=>byId[k])
+  return Object.keys(byId).map(k=>byId[k])
     .filter(p => !(dels[p.id] && dels[p.id] >= (p.up||0)));
-  plots = merged;
-  save(); drawPlots();
+}
+function mergeRemote(d){
+  const rp = Array.isArray(d.plots) ? d.plots : [];
+  const rn = Array.isArray(d.pins) ? d.pins : [];
+  const rd = (d.del && typeof d.del==='object') ? d.del : {};
+  lastPayload = JSON.stringify({p:rp,n:rn,d:rd});
+  Object.keys(rd).forEach(id=>{ if(!dels[id] || dels[id] < rd[id]) dels[id] = rd[id]; });
+  plots = mergeList(plots, rp, p=>Array.isArray(p.pts) && p.pts.length>=3);
+  pins  = mergeList(pins,  rn, p=>typeof p.lat==='number' && typeof p.lng==='number');
+  save(); drawPlots(); drawPins();
   if(sheetTab==='list') openList(); else if(sheetTab==='near') openNear(true);
   syncPush();   // ถ้าเครื่องนี้มีของใหม่กว่า จะส่งขึ้นให้เครื่องอื่น
 }
 function syncPush(){
   if(!fbReady || !fbUser || !fbDoc) return;
-  const s = JSON.stringify({p:plots,d:dels});
+  const s = JSON.stringify({p:plots,n:pins,d:dels});
   if(s === lastPayload) return;
   lastPayload = s;
-  fbDoc.set({plots, del:dels, up:Date.now()}).catch(e=>{
+  fbDoc.set({plots, pins, del:dels, up:Date.now()}).catch(e=>{
     syncErr = e.code||'error'; lastPayload='';
     toast('ส่งข้อมูลขึ้นคลาวด์ไม่สำเร็จ: '+syncErr, 3500);
   });
