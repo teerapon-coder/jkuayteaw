@@ -161,10 +161,10 @@
     <div class="big" id="liveArea">0 ตารางวา</div>
     <div class="sub" id="liveSub">แตะบนแผนที่เพื่อปักมุมแปลง</div>
     <div class="row">
-      <button class="btn s" id="bPin" style="flex:1">ปักกลางจอ</button>
-      <button class="btn s" id="bHere" style="flex:1">ปักที่ฉันยืน</button>
-      <button class="btn s" id="bUndo" style="flex:0 0 58px">↶</button>
-      <button class="btn p" id="bSave" style="flex:1.2">บันทึก</button>
+      <button class="btn s" id="bPin" style="flex:1">กลางจอ</button>
+      <button class="btn s" id="bHere" style="flex:1">ที่ฉันยืน</button>
+      <button class="btn s" id="bUndo" style="flex:0 0 62px">ย้อน</button>
+      <button class="btn p" id="bSave" style="flex:1.25">✓ สำเร็จ</button>
     </div>
   </div>
   <div id="tabs">
@@ -396,7 +396,7 @@ drawPlots();
 /* ---------- measuring ---------- */
 let draft = [];            // [[lat,lng],...]
 let draftPoly=null, draftLine=null, draftVtx=[];
-let measureOn = false, walkOn=false, walkLast=null;
+let measureOn = false, walkOn=false, walkLast=null, locked=false;
 
 function setMeasure(on){
   measureOn = on;
@@ -406,13 +406,14 @@ function setMeasure(on){
   if(!on){ clearDraft(); }
 }
 function clearDraft(){
-  draft=[]; walkOn=false; walkLast=null;
+  draft=[]; walkOn=false; walkLast=null; locked=false;
   if(draftPoly){ map.removeLayer(draftPoly); draftPoly=null; }
   if(draftLine){ map.removeLayer(draftLine); draftLine=null; }
   draftVtx.forEach(m=>map.removeLayer(m)); draftVtx=[];
   renderDraft();
 }
 function addPt(ll){
+  locked = false;          // ปักเพิ่มได้อีก ถ้ากดปุ่มปักหลังกดสำเร็จ
   draft.push(ll);
   renderDraft();
   if(navigator.vibrate) navigator.vibrate(12);
@@ -424,10 +425,12 @@ function renderDraft(){
   });
   if(draftLine){ map.removeLayer(draftLine); draftLine=null; }
   if(draftPoly){ map.removeLayer(draftPoly); draftPoly=null; }
+  const col = locked ? '#5ddc9a' : '#f5c451';
+  const dash = locked ? null : '6,5';
   if(draft.length===2){
-    draftLine = L.polyline(draft,{color:'#f5c451',weight:3,dashArray:'6,5'}).addTo(map);
+    draftLine = L.polyline(draft,{color:col,weight:3,dashArray:dash}).addTo(map);
   } else if(draft.length>=3){
-    draftPoly = L.polygon(draft,{color:'#f5c451',weight:3,fillColor:'#f5c451',fillOpacity:.22,dashArray:'6,5'}).addTo(map);
+    draftPoly = L.polygon(draft,{color:col,weight:3,fillColor:col,fillOpacity:.22,dashArray:dash}).addTo(map);
   }
   const sqm = areaSqm(draft);
   $('#liveArea').textContent = draft.length<3 ? (draft.length? draft.length+' มุม — ปักต่อ' : '0 ตารางวา') : raiText(sqm);
@@ -439,9 +442,11 @@ function renderDraft(){
     sub = Math.round(sqm).toLocaleString()+' ตร.ม. · '+draft.length+' มุม · รอบแปลง '+fmtM(perimM(draft));
   }
   if(walkOn) sub = '🚶 กำลังเดินรอบแปลง… ' + sub;
+  if(locked) sub = '✓ ปิดรูปแปลงแล้ว · ' + sub + ' — กดปุ่มปักเพื่อแก้เพิ่ม';
   $('#liveSub').textContent = sub;
+  $('#liveArea').style.color = locked ? '#5ddc9a' : '#f5c451';
 }
-map.on('click', e=>{ if(measureOn) addPt([e.latlng.lat, e.latlng.lng]); });
+map.on('click', e=>{ if(measureOn && !locked) addPt([e.latlng.lat, e.latlng.lng]); });
 
 $('#bPin').onclick = ()=>{ const c=map.getCenter(); addPt([c.lat,c.lng]); };
 $('#bHere').onclick = ()=>{
@@ -451,7 +456,9 @@ $('#bHere').onclick = ()=>{
 };
 $('#bUndo').onclick = ()=>{ if(draft.length){ draft.pop(); renderDraft(); } };
 $('#bSave').onclick = ()=>{
-  if(draft.length<3){ toast('ต้องมีอย่างน้อย 3 มุม'); return; }
+  if(draft.length<3){ toast('ยังปิดรูปแปลงไม่ได้ ต้องปักอย่างน้อย 3 มุม'); return; }
+  locked = true; walkOn = false;      // ปิดรูปแปลง หยุดปักมุมเพิ่ม
+  renderDraft();
   openSave();
 };
 
