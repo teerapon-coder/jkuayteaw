@@ -439,20 +439,43 @@ function drawPins(){
 }
 drawPins();
 
-$('#bPinDrop').onclick = ()=> openPinForm(null, !!me);
+/* โหมดปักหมุด: กดปุ่ม 📍 แล้วแตะตรงไหนบนแผนที่ก็ได้ */
+let pinMode = false;
+window.setPinMode = setPinMode;
+function setPinMode(on){
+  pinMode = on;
+  $('#bPinDrop').classList.toggle('on', on);
+  if(on){
+    if(measureOn) setMeasure(false);
+    closeSheet();
+    toast('แตะบนแผนที่ตรงไหนก็ได้ เพื่อปักหมุดตรงนั้น (กด 📍 ซ้ำเพื่อปักที่ตัวเอง)', 4200);
+  }
+}
+$('#bPinDrop').onclick = ()=>{
+  if(pinMode){ setPinMode(false); openPinForm(null, true); return; }  // กดซ้ำ = ปักที่ตัวเอง
+  setPinMode(true);
+};
+/* กดค้างบนแผนที่ = ปักหมุดตรงนั้นได้เลย */
+map.on('contextmenu', e=>{
+  if(measureOn) return;
+  setPinMode(false);
+  openPinForm(null, false, [e.latlng.lat, e.latlng.lng]);
+});
 
-function openPinForm(editId, useMe){
+function openPinForm(editId, useMe, ll){
   const pn = editId ? pins.find(x=>x.id===editId) : null;
   let lat, lng, src;
   if(pn){ lat=pn.lat; lng=pn.lng; src='เดิม'; }
+  else if(ll){ lat=ll[0]; lng=ll[1]; src='จุดที่แตะบนแผนที่'; }
   else if(useMe && me){ lat=me[0]; lng=me[1]; src='ที่ฉันยืน'+(meAcc?' (±'+Math.round(meAcc)+' ม.)':''); }
   else { const c=map.getCenter(); lat=c.lat; lng=c.lng; src='กลางจอ'; }
   const html = `
     <div class="card"><div class="nm">📍 ตำแหน่งหมุด: <span style="color:#f5c451">${src}</span></div>
       <div class="mt" id="pCoord">${lat.toFixed(6)}, ${lng.toFixed(6)}</div>
       ${editId?'':`<div class="ac">
-        <button class="btn s" onclick="repin(1)">ใช้ที่ฉันยืน</button>
-        <button class="btn s" onclick="repin(0)">ใช้กลางจอ</button></div>`}
+        <button class="btn s" onclick="repin(1)">ที่ฉันยืน</button>
+        <button class="btn s" onclick="repin(0)">กลางจอ</button>
+        <button class="btn s" onclick="closeSheet();setPinMode(true)">แตะเลือกจุดใหม่</button></div>`}
     </div>
     <label>ชื่อหมุด</label>
     <input id="pName" placeholder="เช่น หลักเขตมุมใต้, บ่อน้ำ, ทางเข้าไร่" value="${esc(pn?pn.name:'')}">
@@ -560,7 +583,10 @@ function renderDraft(){
   $('#liveSub').textContent = sub;
   $('#liveArea').style.color = locked ? '#5ddc9a' : '#f5c451';
 }
-map.on('click', e=>{ if(measureOn && !locked) addPt([e.latlng.lat, e.latlng.lng]); });
+map.on('click', e=>{
+  if(pinMode){ setPinMode(false); openPinForm(null, false, [e.latlng.lat, e.latlng.lng]); return; }
+  if(measureOn && !locked) addPt([e.latlng.lat, e.latlng.lng]);
+});
 
 $('#bPin').onclick = ()=>{ const c=map.getCenter(); addPt([c.lat,c.lng]); };
 $('#bHere').onclick = ()=>{
