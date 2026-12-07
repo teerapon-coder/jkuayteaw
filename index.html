@@ -92,6 +92,7 @@ input.nt{font:16px inherit;border:1.5px solid var(--line);border-radius:8px;padd
 .nav a.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .cat{margin:18px 0 8px}
 .item.off{opacity:.5}
+.item .pic{display:block;width:100%;aspect-ratio:4/3;object-fit:contain;background:#fff;border-radius:10px}
 .adm{display:grid;gap:10px}
 .arow{border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--card);display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}
 @media(min-width:760px){.arow{grid-template-columns:minmax(0,2fr) 90px minmax(0,1.2fr) minmax(0,3fr) auto;align-items:start}}
@@ -228,6 +229,9 @@ function mname(name){
   return (own && own.trim()) || trAuto(name,LANG) || name;
 }
 const topt = opt => LANG==='th' ? opt : String(opt||'').split(' · ').map(tr).join(' · ');
+/* รูปเมนู: ไฟล์อยู่ในโฟลเดอร์ img/ ของเว็บ จับคู่ด้วยชื่อเมนูภาษาไทย (หรือใส่ m.img เอง) */
+const IMGS = {'เย็นตาโฟ':'img/yentafo.jpg'};
+const imgOf = m => m.img || IMGS[String(m.name||'').trim()] || '';
 const langBar = () => `<div class="lang" role="group" aria-label="Language">${LANGS.map(([k,n])=>`<button lang="${k}" class="${LANG===k?'on':''}" data-lang="${k}">${n}</button>`).join('')}</div>`;
 let sentMsg = false;
 
@@ -408,7 +412,9 @@ function pickOf(m){
 function priceOf(m,p){ return (+m.price||0) + (m.groups||[]).reduce((a,g,gi)=>a+((g.choices[p.sel[gi]]||{}).add||0),0); }
 function itemHTML(m){
   const p = pickOf(m), off = m.on===false, nm = mname(m.name);
+  const pic = imgOf(m);
   return `<div class="item ${off?'off':''}">
+    ${pic?`<img class="pic" src="${esc(pic)}" alt="${esc(nm)}" loading="lazy">`:''}
     <div class="nm"><span>${esc(nm)}${nm!==m.name?`<span class="thn" lang="th">${esc(m.name)}</span>`:''}</span><span>${off?esc(T('soldout')):baht(priceOf(m,p))}</span></div>
     ${off?'':(m.groups||[]).map((g,gi)=>`<div class="chips" aria-label="${esc(tr(g.name))}">${g.choices.map((c,ci)=>`<button class="chip ${p.sel[gi]===ci?'on':''}" data-pick="${esc(m.id)}" data-g="${gi}" data-c="${ci}">${esc(tr(c.label))}${c.add?' +'+esc(c.add):''}</button>`).join('')}</div>`).join('')}
     ${off?'':`<input class="nt" id="note-${esc(m.id)}" placeholder="${esc(T('note'))}" value="${esc(p.note)}">
@@ -457,7 +463,7 @@ function markDirty(){ dirty = true; saveMsg = ''; const s = document.getElementB
 function cleanDraft(d){
   return {tables:Math.max(1,Math.min(60,Math.round(+d.tables)||8)), items:d.items.filter(m=>(m.name||'').trim()).map(m=>({
     id:m.id, cat:(m.cat||'อื่นๆ').trim(), name:m.name.trim(), price:Math.max(0,Math.round(+m.price)||0), on:m.on!==false,
-    ...((m.nameZh||'').trim()?{nameZh:m.nameZh.trim()}:{}), ...((m.nameMy||'').trim()?{nameMy:m.nameMy.trim()}:{}),
+    ...(m.img?{img:m.img}:{}), ...((m.nameZh||'').trim()?{nameZh:m.nameZh.trim()}:{}), ...((m.nameMy||'').trim()?{nameMy:m.nameMy.trim()}:{}),
     groups:(m.groups||[]).filter(g=>g.choices.length)})), updatedAt:Date.now()};
 }
 
