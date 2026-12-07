@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>จ.ก๋วยเตี๋ยวหมู สั่งอาหาร</title>
+<link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png">
+<meta property="og:title" content="จ.ก๋วยเตี๋ยวหมู สั่งอาหาร"><meta property="og:image" content="https://teerapon-coder.github.io/jkuayteaw/logo.jpg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Mitr:wght@500;600&family=IBM+Plex+Sans+Thai:wght@400;600&family=Noto+Sans+Myanmar:wght@400;600&display=swap" rel="stylesheet">
 <style>
@@ -104,6 +106,8 @@ input.nt{font:16px inherit;border:1.5px solid var(--line);border-radius:8px;padd
 .adm-top{display:flex;gap:16px;flex-wrap:wrap;align-items:end;margin:12px 0}
 .adm-top input{width:90px}
 .hint{font-size:13px;color:var(--mute)}
+.logo{display:block;width:min(240px,62vw);aspect-ratio:1;margin:0 auto 12px;border-radius:50%}
+.logo.sm{width:72px;margin:0 0 8px}
 .lang{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
 .lang button{font:600 15px "IBM Plex Sans Thai","Noto Sans Myanmar",sans-serif;border:1.5px solid var(--line);background:transparent;color:var(--ink);border-radius:99px;padding:4px 14px;min-height:40px;cursor:pointer}
 .lang button.on{border-color:var(--red);background:var(--redbg)}
@@ -282,6 +286,7 @@ const nav = k => `<nav class="nav"><a href="#shop" class="${k==='shop'?'on':''}"
 
 function loginHTML(){
   return `<div class="band" style="max-width:420px">
+    <img class="logo" src="logo.jpg" alt="">
     <h1>จ.ก๋วยเตี๋ยวหมู</h1><p class="sub">เข้าสู่ระบบสำหรับพนักงานร้าน ลูกค้าให้สแกน QR ที่โต๊ะ</p>
     <form id="login" style="display:grid;gap:10px;margin-top:16px">
       <label class="hint" for="em">ชื่อพนักงาน</label><input class="nt" id="em" type="text" autocomplete="username" autocorrect="off" spellcheck="false" placeholder="เช่น ฝน" required>
@@ -319,7 +324,7 @@ function shopHTML(){
   return `
   <div class="band">
     <div class="top">
-      <div><h1>ออเดอร์หน้าร้าน</h1><p class="sub">จ.ก๋วยเตี๋ยวหมู · กดโต๊ะเพื่อดูบิลรวม</p>${nav('shop')}</div>
+      <div><img class="logo sm" src="logo.jpg" alt=""><h1>ออเดอร์หน้าร้าน</h1><p class="sub">จ.ก๋วยเตี๋ยวหมู · กดโต๊ะเพื่อดูบิลรวม</p>${nav('shop')}</div>
       <div class="kpis">
         <div class="kpi"><b>${open.filter(o=>o.status==='new').length}</b><span>ออเดอร์ใหม่</span></div>
         <div class="kpi"><b>${baht(open.reduce((a,o)=>a+orderTotal(o),0))}</b><span>ยังไม่เก็บเงิน</span></div>
@@ -381,6 +386,7 @@ function tableHTML(t){
   return `
   <div class="band">
     ${langBar()}
+    <img class="logo" src="logo.jpg" alt="จ.ก๋วยเตี๋ยวหมู">
     <h1>${esc(T('table',t))}</h1><p class="sub">${esc(T('sub'))}</p>
     ${mode==='stale'?`<div class="banner">${esc(T('stale'))}</div>`:banners()}
     ${sentMsg?`<div class="banner">✓ ${esc(T('sent'))}</div>`:''}
