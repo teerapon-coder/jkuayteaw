@@ -230,7 +230,7 @@ function mname(name){
 }
 const topt = opt => LANG==='th' ? opt : String(opt||'').split(' · ').map(tr).join(' · ');
 /* รูปเมนู: ไฟล์อยู่ในโฟลเดอร์ img/ ของเว็บ จับคู่ด้วยชื่อเมนูภาษาไทย (หรือใส่ m.img เอง) */
-const IMGS = {'เย็นตาโฟ':'img/yentafo.jpg'};
+const IMGS = {'เย็นตาโฟ':'img/yentafo.jpg', 'ก๋วยเตี๋ยวน้ำใส':'img/namsai.jpg'};
 const imgOf = m => m.img || IMGS[String(m.name||'').trim()] || '';
 const langBar = () => `<div class="lang" role="group" aria-label="Language">${LANGS.map(([k,n])=>`<button lang="${k}" class="${LANG===k?'on':''}" data-lang="${k}">${n}</button>`).join('')}</div>`;
 let sentMsg = false;
